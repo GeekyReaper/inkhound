@@ -23,6 +23,18 @@
             <span class="text-body-secondary fs-5">— {{ issue()!.title }}</span>
           }
           <span [class]="issueStatusBadgeClass(issue()!.status)">{{ issue()!.status }}</span>
+          <!-- Couverture capturée sur le fichier : présente, ou manquante pour un album téléchargé -->
+          @if (issue()!.localCoverUrl) {
+            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle"
+                  title="The first page of this issue's file has been captured">
+              <svg cIcon name="cilImage" size="sm" class="me-1"></svg>Page captured
+            </span>
+          } @else if (issue()!.status === 'DOWNLOADED') {
+            <span class="badge bg-body-secondary text-body-secondary border"
+                  title="Run Refresh on the library with &quot;Capture first page&quot;">
+              <svg cIcon name="cilImage" size="sm" class="me-1"></svg>No captured page
+            </span>
+          }
         </div>
       </c-col>
       <c-col [xs]="'auto'">
@@ -35,22 +47,13 @@
 
     <!-- Cover + métadonnées -->
     <c-row class="mb-4">
-      <c-col md="3" lg="2">
-        @if (issue()!.image?.smallUrl ?? issue()!.image?.thumbUrl; as imgUrl) {
-          <img
-            [src]="imgUrl"
-            [alt]="'Issue #' + issue()!.issueNumber"
-            class="img-fluid rounded shadow-sm w-100"
-            style="object-fit: cover;" />
-        } @else {
-          <div class="rounded bg-body-secondary d-flex align-items-center justify-content-center"
-               style="width: 100%; aspect-ratio: 2/3;">
-            <span class="text-body-tertiary small">No cover</span>
-          </div>
-        }
+      <!-- Colonne élargie quand les deux couvertures sont à comparer -->
+      <c-col [md]="comparing() ? 5 : 3" [lg]="comparing() ? 4 : 2" [class.mb-3]="true">
+        <app-cover-compare [source]="issue()!.image" [fileUrl]="issue()!.localCoverUrl"
+                           [title]="'Issue #' + issue()!.issueNumber" />
       </c-col>
 
-      <c-col md="9" lg="10">
+      <c-col [md]="comparing() ? 7 : 9" [lg]="comparing() ? 8 : 10">
         <dl class="row mb-0">
           @if (issue()!.year) {
             <dt class="col-sm-3 col-lg-2">Year</dt>

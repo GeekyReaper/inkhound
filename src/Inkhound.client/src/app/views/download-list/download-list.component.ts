@@ -1,22 +1,25 @@
-import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import {
   AlertComponent, BadgeComponent, ButtonCloseDirective, ButtonDirective,
   FormControlDirective, FormLabelDirective,
   ModalBodyComponent, ModalComponent, ModalFooterComponent, ModalHeaderComponent, ModalTitleDirective,
   ProgressBarComponent, ProgressComponent,
-  SpinnerComponent, TableDirective
+  ColComponent, RowComponent, SpinnerComponent, TableDirective
 } from '@coreui/angular';
 import { IconDirective } from '@coreui/icons-angular';
 import { DownloadItem, QBittorrentService } from '../../core/services/qbittorrent.service';
 import {
   canProcess, downloadStatusColor, formatAdded, formatEta, formatSize, formatSpeed
 } from '../../core/util/download-format';
+import { DownloadCardComponent } from '../download-card/download-card.component';
+import { comparedCovers } from '../cover-compare/compared-cover';
+import { CoverCompareModalComponent } from '../cover-compare/cover-compare-modal.component';
 
-// Tableau des téléchargements et ses actions (process / correction de hash / suppression avec ses
+// Liste des téléchargements (tableau ou grille de cartes) et ses actions (process / correction de hash / suppression avec ses
 // options « remove torrent » et « ban »), partagé par la page Downloads et la page Issue : une
 // seule implémentation du rendu, de la carte mobile et du flux de suppression.
 // Le parent garde ce qui lui est propre (filtres, pagination, polling, chargement) et réagit à
@@ -28,7 +31,8 @@ import {
     TableDirective, BadgeComponent, ButtonDirective, SpinnerComponent, AlertComponent,
     ProgressComponent, ProgressBarComponent, DecimalPipe, IconDirective, RouterLink,
     ModalComponent, ModalHeaderComponent, ModalBodyComponent, ModalFooterComponent,
-    ModalTitleDirective, ButtonCloseDirective, FormControlDirective, FormLabelDirective
+    ModalTitleDirective, ButtonCloseDirective, FormControlDirective, FormLabelDirective,
+    NgTemplateOutlet, RowComponent, ColComponent, DownloadCardComponent, CoverCompareModalComponent
   ],
   templateUrl: './download-list.component.html',
   styleUrl: './download-list.component.scss'
@@ -38,6 +42,9 @@ export class DownloadListComponent {
   readonly #destroyRef = inject(DestroyRef);
 
   readonly items = input.required<DownloadItem[]>();
+
+  /** `table` (page Issue) ou `cards` : grille de vignettes avec la couverture (page Downloads). */
+  readonly layout = input<'table' | 'cards'>('table');
 
   /** Masquer la colonne « Volume / Issue » — inutile quand la page porte déjà ce contexte (page Issue). */
   readonly showVolume = input(true);
@@ -71,6 +78,29 @@ export class DownloadListComponent {
   readonly formatSize = formatSize;
   readonly formatAdded = formatAdded;
   readonly canProcess = canProcess;
+
+  // --- Comparatif des couvertures en grand (mode cartes) ---
+  // Copie de l'item au clic : le poll de la page remplace `items` toutes les 10 s.
+  zoomedItem = signal<DownloadItem | null>(null);
+
+  readonly zoomCovers = computed(() => {
+    const item = this.zoomedItem();
+    return item ? comparedCovers(item.sourceImage, item.localCoverUrl) : [];
+  });
+
+  readonly zoomTitle = computed(() => {
+    const item = this.zoomedItem();
+    if (!item) return '';
+    const title = item.volumeTitle ?? item.torrentTitle;
+    return item.issueNumber !== null ? `${title} #${item.issueNumber}` : title;
+  });
+
+  readonly zoomLink = computed<unknown[] | null>(() => {
+    const item = this.zoomedItem();
+    return item?.libraryId && item.volumeId
+      ? ['/library', item.libraryId, 'volume', item.volumeId, 'issue', item.issueId]
+      : null;
+  });
 
   processOne(item: DownloadItem): void {
     if (this.processingIds().has(item.id)) return;

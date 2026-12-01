@@ -254,6 +254,8 @@ public class VolumeController(InkhoundManager manager) : ControllerBase
     // réinjecter le ComicInfo.xml que dans les CBZ qui n'en contiennent pas encore.
     // CheckFiles (défaut false) : étape avant le recalc de stats — vérifie que chaque CBZ d'une
     // issue DOWNLOADED est toujours sur disque (sinon → MISSING) et que son analyse CBZ est à jour.
+    // CaptureFirstPage (défaut false) : enregistre la première page de chaque CBZ comme couverture ;
+    // CaptureFirstPageMissingOnly (défaut true) : seulement les albums sans couverture locale.
     public record RefreshVolumeRequest(
         bool SyncFromSource = true,
         bool RecalculateStatistics = true,
@@ -261,7 +263,8 @@ public class VolumeController(InkhoundManager manager) : ControllerBase
         bool ScanKavita = true,
         bool SyncNewIssuesOnly = false,
         bool RegenerateComicInfoNewOnly = false,
-        bool CheckFiles = false);
+        bool CheckFiles = false,
+        bool CaptureFirstPage = false, bool CaptureFirstPageMissingOnly = true);
 
     // POST /api/volumes/{volumeId}/refresh — idem que /rematch, mais réutilise la source déjà
     // associée au volume (pas de recherche à refaire) ; masqué côté UI pour un volume manuel.
@@ -274,7 +277,8 @@ public class VolumeController(InkhoundManager manager) : ControllerBase
             var job = await manager.LaunchJobRefreshVolume(
                 volumeId, options.SyncFromSource, options.RecalculateStatistics,
                 options.RegenerateComicInfo, options.ScanKavita, options.SyncNewIssuesOnly,
-                options.RegenerateComicInfoNewOnly, options.CheckFiles);
+                options.RegenerateComicInfoNewOnly, options.CheckFiles,
+                options.CaptureFirstPage, options.CaptureFirstPageMissingOnly);
             return job is not null ? Accepted(new { jobId = job.JobId }) : NotFound();
         }
         catch (InvalidOperationException ex) { return StatusCode(503, new { message = ex.Message }); }

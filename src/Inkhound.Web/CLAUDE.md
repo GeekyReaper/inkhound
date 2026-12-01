@@ -199,6 +199,11 @@ réinjecter le `ComicInfo.xml` que dans les CBZ qui n'en ont pas) et `CheckFiles
 avant le recalc de stats : vérifie présence disque + fraîcheur d'analyse CBZ de chaque issue
 `DOWNLOADED`, fichier absent → `MISSING`). Voir `Inkhound.Core/CLAUDE.md`.
 
+Les deux requêtes portent aussi `CaptureFirstPage` (défaut `false`) et `CaptureFirstPageMissingOnly`
+(défaut `true`) : première page de chaque CBZ enregistrée comme couverture locale. `DownloadItemDto`
+expose `CoverUrl` (couverture locale `/images/covers/…`, sinon image de la source), ainsi que
+`SourceImage` et `LocalCoverUrl` séparés pour le comparatif. `IssueDto.LocalCoverUrl` alimente la comparaison source / fichier de la page Issue.
+
 Hors job : `PATCH /api/volumes/{id}/status { status: "MONITORED" | "PAUSED" }` (bouton Pause /
 Resume de la page Volume) → `200 VolumeDto`, `400` valeur hors MONITORED/PAUSED, `404`, `409` si le
 volume est `COMPLETED`. Version en masse : `PATCH /api/libraries/{id}/volumes/status { status }`

@@ -343,6 +343,9 @@ public class DbStorageService : BaseService<DbStorageOption>
         await AddColumnIfMissingAsync(db, "Issues", "CommunityRating", "REAL NULL");
         await AddColumnIfMissingAsync(db, "Issues", "CommunityRatingCount", "INTEGER NULL");
 
+        // Issues.LocalCoverPath ajouté en décembre 2026 — couverture tirée de la première page du fichier.
+        await AddColumnIfMissingAsync(db, "Issues", "LocalCoverPath", "TEXT NULL");
+
         // Issues.Category ajouté en septembre 2026 — catégorie d'album (Standard/Special/
         // SpecialEdition/Omnibus/Roman/BestOf) dérivée du préfixe de numérotation Bedetheque,
         // voir BedethequeAlbumClassifier. Lignes existantes → 'Standard' (repli neutre), corrigées

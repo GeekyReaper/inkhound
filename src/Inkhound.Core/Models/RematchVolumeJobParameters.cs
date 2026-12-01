@@ -44,6 +44,16 @@ public class RematchVolumeJobParameters : IJobParameters
     // le SHA-256 courant diffère de AnalysisFileHash → ré-analyse. false (défaut, Rematch inclus).
     public bool CheckFiles { get; set; } = false;
 
+    // true = case "Capture first page" de la popup Refresh : enregistre la première page de chaque
+    // CBZ comme couverture de l'issue. MissingOnly (radio, défaut) : seulement les issues sans
+    // vignette ; false = toutes les issues DOWNLOADED.
+    public bool CaptureFirstPage { get; set; } = false;
+    public bool CaptureFirstPageMissingOnly { get; set; } = true;
+
+    // true = volume manuel (aucune source) rafraîchi uniquement pour la capture : ni sync, ni
+    // renommage, ni autre étape.
+    public bool CaptureOnly { get; set; } = false;
+
     public bool IsValid(out List<string> errors)
     {
         errors = new List<string>();

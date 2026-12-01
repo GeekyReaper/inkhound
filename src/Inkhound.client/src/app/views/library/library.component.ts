@@ -240,6 +240,9 @@ export class LibraryComponent {
   // Disponibilité des étapes de la popup Refresh — à partir de volumes()/library() déjà chargés,
   // aucun appel réseau supplémentaire (mêmes règles que sur volume.component.ts).
   hasAnyDownloadedIssues = computed(() => this.volumes().some(v => v.countOfDownloadedIssues > 0));
+  // Toutes catégories confondues (stats serveur) : countOfDownloadedIssues ignore les hors-séries
+  // et intégrales, qui ont pourtant elles aussi un fichier dont tirer une couverture.
+  canCaptureFirstPage = computed(() => (this.stats()?.issuesDownloaded ?? 0) > 0 || this.hasAnyDownloadedIssues());
   hasAnySourcedVolume = computed(() => this.volumes().some(v => v.sourceType.toLowerCase() !== 'manual'));
   manualVolumeCount = computed(() => this.volumes().filter(v => v.sourceType.toLowerCase() === 'manual').length);
   hasKavitaLibrary = computed(() => {
@@ -250,12 +253,13 @@ export class LibraryComponent {
   refreshModalVisible = signal(false);
   refreshOptions = signal<RefreshVolumeOptions>({
     syncFromSource: true, syncNewIssuesOnly: true, checkFiles: true,
+    captureFirstPage: true, captureFirstPageMissingOnly: true,
     recalculateStatistics: true, regenerateComicInfo: true, regenerateComicInfoNewOnly: true,
     scanKavita: true
   });
   refreshCanRun = computed(() => {
     const o = this.refreshOptions();
-    return o.syncFromSource || o.checkFiles || o.recalculateStatistics || o.regenerateComicInfo || o.scanKavita;
+    return o.syncFromSource || o.checkFiles || o.captureFirstPage || o.recalculateStatistics || o.regenerateComicInfo || o.scanKavita;
   });
 
   // Lot de jobs "Refresh" en cours — un par volume, chacun indépendant (pas de job parent, le
@@ -608,6 +612,8 @@ export class LibraryComponent {
       syncFromSource: this.hasAnySourcedVolume(),
       syncNewIssuesOnly: true,
       checkFiles: this.hasAnyDownloadedIssues(),
+      captureFirstPage: this.canCaptureFirstPage(),
+      captureFirstPageMissingOnly: true,
       recalculateStatistics: true,
       regenerateComicInfo: this.hasAnyDownloadedIssues(),
       regenerateComicInfoNewOnly: true,
@@ -628,6 +634,11 @@ export class LibraryComponent {
   // Radio "NEW only" / "ALL" sous la case "Regenerate ComicInfo.xml" (ne se toggle pas).
   setComicInfoScope(newOnly: boolean): void {
     this.refreshOptions.update(o => ({ ...o, regenerateComicInfoNewOnly: newOnly }));
+  }
+
+  // Radio "Missing only" / "ALL issues" sous la case "Capture first page".
+  setCaptureScope(missingOnly: boolean): void {
+    this.refreshOptions.update(o => ({ ...o, captureFirstPageMissingOnly: missingOnly }));
   }
 
   confirmRefresh(): void {

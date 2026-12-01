@@ -450,6 +450,9 @@ interface RefreshVolumeOptions {
   syncFromSource: boolean;
   syncNewIssuesOnly: boolean;   // radio sous "Sync with source" : true = NEW only (défaut UI),
                                 // false = re-sync de toutes les issues (historique). setSyncScope().
+  captureFirstPage: boolean;    // case "Capture first page" (popup Library seulement ; la page
+                                // Volume envoie false) : première page de chaque CBZ → couverture.
+  captureFirstPageMissingOnly: boolean; // radio : true = albums sans couverture locale (défaut UI)
   checkFiles: boolean;          // case avant "Recalculate statistics" : vérifie présence disque +
                                 // à-jour de l'analyse CBZ des issues téléchargées (absent → missing).
                                 // Défaut UI coché si issues téléchargées.
@@ -710,6 +713,15 @@ l'item « In library ».
 repli), `startIndex`, `visible`, output `closed`. Si le grand format échoue (`(error)`), bascule sur la
 miniature avec une mention. Navigation ‹ › et flèches clavier quand plusieurs images. Inputs optionnels `link` / `linkLabel` : bouton de pied de modale qui ferme la visionneuse puis navigue (ex. « Details » d'un album News).
 
+## Composant réutilisable : CoverCompareComponent
+
+`app-cover-compare` (`views/cover-compare/`) — page Issue : image de la source (`image`) et
+couverture capturée (`localCoverUrl`) côte à côte, sans recadrage ; un clic les affiche en grand,
+côte à côte, avec leurs dimensions, dans `app-cover-compare-modal` (aussi utilisée par les cartes de
+la page Downloads ; liste construite par `comparedCovers()`, `compared-cover.ts`). N'affiche que ce qui existe. La page élargit la colonne des
+couvertures quand les deux sont présentes (`comparing()`). Dans sa barre de titre, un badge indique
+« Page captured » ou, pour un album `DOWNLOADED` sans capture, « No captured page ».
+
 ## Composant réutilisable : DownloadCardComponent
 
 `app-download-card` (`views/download-card/`) — vignette d'un téléchargement : couverture de l'issue
@@ -724,6 +736,15 @@ nom du torrent (tronqués, complets en infobulle). Cliquable vers la page de l'i
 
 Utilisé par les deux sections du Dashboard (« Stalled downloads » et « Downloads in progress »),
 sur le même gabarit que les cartes « Most wanted » pour que la page se lise d'un coup d'œil.
+
+Réutilisé aussi par `app-download-list` en `layout="cards"` (page Downloads), avec l'input
+`showIssueTitle`, `fullTorrentName` (nom du torrent en entier) et un contenu projeté au pied de la carte (progression, vitesse/ETA/taille, date,
+actions). La carte entière étant un lien, la barre d'actions fait `stopPropagation()`.
+
+Input `zoomable` (activé par la page Downloads, pas par le Dashboard) : le clic sur la couverture
+émet `zoom` au lieu de suivre le lien ; `app-download-list` ouvre alors le comparatif
+`app-cover-compare-modal` (`sourceImage` / `localCoverUrl`, bouton « Go to issue »). `coverUrl`,
+affichée sur la carte, est la couverture locale quand elle existe, sinon l'image de la source.
 
 ## Rôles (admin / guest)
 
@@ -791,18 +812,22 @@ Export via `ExportService.getDefaultFormat()`), suivi du job d'export (`app-job-
 
 ## Composant réutilisable : DownloadListComponent
 
-`app-download-list` (`views/download-list/`) — tableau `.table-stack` des téléchargements et
+`app-download-list` (`views/download-list/`) — liste des téléchargements (tableau `.table-stack`
+ou grille de cartes) et
 **toutes** leurs actions : process, correction de hash (modale « Fix download »), suppression
 (modale avec les cases « remove torrent » et « ban »). Utilisé par la page Downloads **et** la carte
 « Download » de la page Issue : une seule implémentation du rendu, de la carte mobile (6 lignes via
 `order`, SCSS du composant) et du flux de suppression.
 
 ```html
-<app-download-list [items]="items()" (changed)="reload()" />               <!-- page Downloads -->
+<app-download-list [items]="items()" layout="cards" (changed)="reload()" /> <!-- page Downloads -->
 <app-download-list [items]="downloads()" [showVolume]="false"              <!-- page Issue -->
                    (changed)="reloadDownloads()" />
 ```
-- `showVolume` (défaut `true`) masque la colonne « Volume / Issue » quand la page porte déjà ce contexte.
+- `layout` (défaut `'table'`) : `'cards'` affiche une grille d'`app-download-card` (couverture de
+  l'issue). Les boutons d'action sont communs aux deux modes (`<ng-template #rowActions>`) ; en mode
+  cartes, le bouton « Go to issue » est absent, la carte elle-même y mène.
+- `showVolume` (mode tableau, défaut `true`) masque la colonne « Volume / Issue » quand la page porte déjà ce contexte.
 - `changed` est émis après toute action : le parent recharge sa liste (la page Downloads bumpe son
   `reloadTick`, la page Issue son `downloadsTick`).
 
@@ -903,7 +928,7 @@ composant lui-même, tout est en CSS pur, zéro logique TypeScript).
 - `[data-label="..."]` — sur les cellules scalaires simples, affichées en puce compacte préfixée du
   label une fois le `<thead>` masqué en mobile.
 
-Utilisé par `DownloadsComponent` (colonne Torrent), `ProwlarrSearchComponent` (colonne Title) et
+Utilisé par `DownloadListComponent` en mode tableau (colonne Torrent), `ProwlarrSearchComponent` (colonne Title) et
 `JobsComponent` (colonne Title). `JobsComponent` et `DownloadsComponent` complètent le socle carte
 par un SCSS local qui réordonne les cellules via `order` en lignes visuelles (avec séparateurs
 `border-top` pour Downloads) et masque les icônes date-heure au-dessus de 768px :

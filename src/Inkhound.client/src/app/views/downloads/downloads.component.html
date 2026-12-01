@@ -86,15 +86,7 @@
       </c-col>
     </c-row>
   } @else {
-    <c-row>
-      <c-col>
-        <c-card>
-          <c-card-body class="p-0">
-            <app-download-list [items]="items()" (changed)="reload()" />
-          </c-card-body>
-        </c-card>
-      </c-col>
-    </c-row>
+    <app-download-list [items]="items()" layout="cards" (changed)="reload()" />
 
     @if ((pageResult()?.totalPages ?? 0) > 1) {
       <c-row class="mt-3">

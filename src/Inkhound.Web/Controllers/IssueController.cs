@@ -24,6 +24,7 @@ public class IssueController(InkhoundManager manager) : ControllerBase
         IssueStatus Status,
         List<VolumeAuthor> Authors,
         VolumeImage? Image,
+        string? LocalCoverUrl,
         string? CbzFilename,
         DateTime? PublishedAt,
         string? Ean,
@@ -49,7 +50,9 @@ public class IssueController(InkhoundManager manager) : ControllerBase
 
     private static IssueDto ToDto(Issue i)
         => new(i.Id, i.VolumeId, i.SourceId, i.IssueNumber, i.Category, i.Title, i.Year,
-               i.Description, i.Status, i.Authors, i.Image, i.CbzFilename, i.PublishedAt,
+               i.Description, i.Status, i.Authors, i.Image,
+               i.LocalCoverPath is { Length: > 0 } cover ? $"/images/{cover}" : null,
+               i.CbzFilename, i.PublishedAt,
                i.Ean, i.Collection, i.Publisher, i.LegalDepositDate,
                i.OfficialPageCount, i.Genre, i.CommunityRating, i.CommunityRatingCount,
                i.AnalysisScore, i.AnalysisScoreBand, i.AnalysisDominantImageFormat,

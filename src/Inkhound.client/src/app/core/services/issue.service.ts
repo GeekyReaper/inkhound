@@ -45,6 +45,8 @@ export interface Issue {
   status:      IssueStatus;
   authors:     VolumeAuthor[];
   image:       VolumeImage | null;
+  /** Première page capturée sur le fichier ; null tant qu'aucune capture. */
+  localCoverUrl: string | null;
   cbzFilename: string | null;
   publishedAt: string | null;
   ean:                    string | null;

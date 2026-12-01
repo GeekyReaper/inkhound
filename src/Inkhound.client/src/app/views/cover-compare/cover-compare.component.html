@@ -1,0 +1,25 @@
+@if (covers().length > 0) {
+  <div class="d-flex align-items-start gap-2">
+    @for (cover of covers(); track cover.key) {
+      <figure class="flex-fill mb-0" style="flex-basis: 0; min-width: 0;">
+        <img
+          [src]="cover.thumbUrl"
+          [alt]="title() + ' — ' + cover.label"
+          class="img-fluid rounded shadow-sm w-100"
+          style="cursor: zoom-in;"
+          title="View full size"
+          (click)="modalVisible.set(true)" />
+        @if (covers().length > 1) {
+          <figcaption class="text-body-secondary text-center small mt-1">{{ cover.label }}</figcaption>
+        }
+      </figure>
+    }
+  </div>
+} @else {
+  <div class="rounded bg-body-secondary d-flex align-items-center justify-content-center"
+       style="width: 100%; aspect-ratio: 2/3;">
+    <span class="text-body-tertiary small">No cover</span>
+  </div>
+}
+
+<app-cover-compare-modal [covers]="covers()" [title]="title()" [(visible)]="modalVisible" />

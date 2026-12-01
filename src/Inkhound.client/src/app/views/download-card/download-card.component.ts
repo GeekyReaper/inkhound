@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BadgeComponent, CardBodyComponent, CardComponent } from '@coreui/angular';
 import { DownloadItem } from '../../core/services/qbittorrent.service';
@@ -8,6 +8,8 @@ import { downloadStatusColor } from '../../core/util/download-format';
 // torrent, et badge de statut en surimpression. Utilisée par la carte « Downloads » du Dashboard
 // et sa sous-page (bloqués puis en cours) — même gabarit que les cartes « Most
 // wanted » juste au-dessus, pour que le tableau de bord se lise d'un seul coup d'œil.
+// Le contenu projeté s'ajoute au pied de la carte : app-download-list (page Downloads) y place la
+// progression et les actions.
 @Component({
   selector: 'app-download-card',
   standalone: true,
@@ -17,6 +19,16 @@ import { downloadStatusColor } from '../../core/util/download-format';
 })
 export class DownloadCardComponent {
   readonly item = input.required<DownloadItem>();
+
+  /** Ajoute le titre de l'issue sous celui du volume. */
+  readonly showIssueTitle = input(false);
+
+  /** Nom du torrent en entier, sur plusieurs lignes, au lieu d'une ligne tronquée. */
+  readonly fullTorrentName = input(false);
+
+  /** Un clic sur la couverture émet `zoom` au lieu de suivre le lien de la carte. */
+  readonly zoomable = input(false);
+  readonly zoom = output<void>();
 
   readonly cover = computed(() => this.item().coverUrl);
 
@@ -31,6 +43,12 @@ export class DownloadCardComponent {
       ? ['/library', i.libraryId, 'volume', i.volumeId, 'issue', i.issueId]
       : null;
   });
+
+  onCoverClick(event: Event): void {
+    if (!this.zoomable()) return;
+    event.stopPropagation();
+    this.zoom.emit();
+  }
 
   // Un téléchargement bloqué est une alerte : rouge, plutôt que l'orange générique du statut.
   readonly badgeColor = computed(() =>

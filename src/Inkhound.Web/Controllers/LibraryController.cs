@@ -151,11 +151,14 @@ public class LibraryController(InkhoundManager manager) : ControllerBase
     // réinjecter le ComicInfo.xml que dans les CBZ qui n'en contiennent pas encore.
     // CheckFiles (défaut false) : étape avant le recalc de stats — vérifie présence disque + à-jour
     // de l'analyse CBZ pour chaque issue DOWNLOADED (fichier absent → MISSING).
+    // CaptureFirstPage (défaut false) : enregistre la première page de chaque CBZ comme couverture ;
+    // CaptureFirstPageMissingOnly (défaut true) : seulement les albums sans couverture locale.
     public record RefreshLibraryRequest(
         bool SyncFromSource = true, bool RecalculateStatistics = true,
         bool RegenerateComicInfo = true, bool ScanKavita = true,
         bool SyncNewIssuesOnly = false, bool RegenerateComicInfoNewOnly = false,
-        bool CheckFiles = false);
+        bool CheckFiles = false,
+        bool CaptureFirstPage = false, bool CaptureFirstPageMissingOnly = true);
 
     public record PatchLibraryVolumesStatusRequest(string Status);
 
@@ -181,7 +184,8 @@ public class LibraryController(InkhoundManager manager) : ControllerBase
         var jobIds = await manager.LaunchJobsRefreshLibrary(
             id, options.SyncFromSource, options.RecalculateStatistics,
             options.RegenerateComicInfo, options.ScanKavita, options.SyncNewIssuesOnly,
-            options.RegenerateComicInfoNewOnly, options.CheckFiles);
+            options.RegenerateComicInfoNewOnly, options.CheckFiles,
+            options.CaptureFirstPage, options.CaptureFirstPageMissingOnly);
         return Accepted(new { jobIds = jobIds.Select(j => j.ToString()) });
     }
 }

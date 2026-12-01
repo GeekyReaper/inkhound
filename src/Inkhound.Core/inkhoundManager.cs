@@ -554,6 +554,7 @@ public partial class InkhoundManager : BaseServiceManager
         ctx.SelectedIndexers.RemoveRange(ctx.SelectedIndexers.Where(s => s.LibraryId == id));
         ctx.Libraries.Remove(library);
         await ctx.SaveChangesAsync();
+        volumeIds.ForEach(DeleteVolumeCovers);
         OnDataUpdated?.Invoke(UpdatedData.CreateUpdatedData<Library>(id));
 
         if (deleteFiles && library.KavitaLibraryId > 0)
@@ -593,6 +594,7 @@ public partial class InkhoundManager : BaseServiceManager
         ctx.Issues.RemoveRange(ctx.Issues.Where(i => i.VolumeId == id));
         ctx.Volumes.Remove(volume);
         await ctx.SaveChangesAsync();
+        DeleteVolumeCovers(id);
         OnDataUpdated?.Invoke(UpdatedData.CreateUpdatedData<Volume>(id));
 
         // Le dossier ayant disparu, un scan ciblé n'a plus de sens : on rafraîchit la librairie Kavita entière.
@@ -2139,13 +2141,28 @@ public partial class InkhoundManager : BaseServiceManager
         bool syncNewIssuesOnly = false,
         bool regenerateComicInfoNewOnly = false,
         bool checkFiles = false,
+        bool captureFirstPage = false,
+        bool captureFirstPageMissingOnly = true,
         CancellationToken ct = default)
     {
         var ctx = GetDb();
         var volume = await ctx.Volumes.FindAsync([volumeId], ct);
         if (volume is null) return null;
         if (string.Equals(volume.SourceType, "manual", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("This volume was added manually — there is no external source to refresh from.");
+        {
+            if (!captureFirstPage)
+                throw new InvalidOperationException("This volume was added manually — there is no external source to refresh from.");
+
+            // La capture ne dépend d'aucune source : un volume manuel n'exécute qu'elle.
+            return LaunchJobRematchVolume(new RematchVolumeJobParameters
+            {
+                VolumeId = volumeId, Source = volume.SourceType, SourceId = volume.SourceId,
+                SyncFromSource = false, RecalculateStatistics = false,
+                RegenerateComicInfo = false, ScanKavita = false,
+                CaptureFirstPage = true, CaptureFirstPageMissingOnly = captureFirstPageMissingOnly,
+                CaptureOnly = true, IsRefresh = true
+            });
+        }
 
         return LaunchJobRematchVolume(new RematchVolumeJobParameters
         {
@@ -2155,6 +2172,8 @@ public partial class InkhoundManager : BaseServiceManager
             SyncNewIssuesOnly = syncNewIssuesOnly,
             RegenerateComicInfoNewOnly = regenerateComicInfoNewOnly,
             CheckFiles = checkFiles,
+            CaptureFirstPage = captureFirstPage,
+            CaptureFirstPageMissingOnly = captureFirstPageMissingOnly,
             IsRefresh = true
         });
     }
@@ -2170,7 +2189,8 @@ public partial class InkhoundManager : BaseServiceManager
     public async Task<List<Guid>> LaunchJobsRefreshLibrary(
         Guid libraryId, bool syncFromSource, bool recalculateStatistics,
         bool regenerateComicInfo, bool scanKavita, bool syncNewIssuesOnly = false,
-        bool regenerateComicInfoNewOnly = false, bool checkFiles = false, CancellationToken ct = default)
+        bool regenerateComicInfoNewOnly = false, bool checkFiles = false,
+        bool captureFirstPage = false, bool captureFirstPageMissingOnly = true, CancellationToken ct = default)
     {
         var ctx = GetDb();
         var volumeIds = await ctx.Volumes
@@ -2185,12 +2205,14 @@ public partial class InkhoundManager : BaseServiceManager
             {
                 var job = await LaunchJobRefreshVolume(
                     volumeId, syncFromSource, recalculateStatistics, regenerateComicInfo, scanKavita,
-                    syncNewIssuesOnly, regenerateComicInfoNewOnly, checkFiles, ct);
+                    syncNewIssuesOnly, regenerateComicInfoNewOnly, checkFiles,
+                    captureFirstPage, captureFirstPageMissingOnly, ct);
                 if (job is not null) jobIds.Add(job.JobId);
             }
             catch (InvalidOperationException)
             {
-                // Volume manuel — pas de source à rafraîchir, exclu silencieusement du lot.
+                // Volume manuel sans "Capture first page" — pas de source à rafraîchir, exclu
+                // silencieusement du lot.
             }
         }
         return jobIds;
@@ -2247,8 +2269,11 @@ public partial class InkhoundManager : BaseServiceManager
             // ancien nom. Inconditionnels : le nom attendu change aussi bien quand la source met à
             // jour un titre que quand la normalisation du nom évolue, sans rapport avec les cases
             // cochées dans la popup.
-            await RenameVolumeDirectoryIfNeededAsync(parameters.VolumeId, oldFolderPath);
-            var renamedIssueIds = await RenameIssueFilesIfNeededAsync(parameters.VolumeId);
+            if (!parameters.CaptureOnly)
+                await RenameVolumeDirectoryIfNeededAsync(parameters.VolumeId, oldFolderPath);
+            var renamedIssueIds = parameters.CaptureOnly
+                ? null
+                : await RenameIssueFilesIfNeededAsync(parameters.VolumeId);
 
             // "Check files" — avant le recalc de stats : peut repasser des issues DOWNLOADED en MISSING.
             var filesFlipped = false;
@@ -2265,6 +2290,11 @@ public partial class InkhoundManager : BaseServiceManager
                 JobSendTrace("[Rematch] Statistics recalculated");
             }
 
+            // Après "Check files" : les issues dont le fichier a disparu sont déjà repassées MISSING.
+            var coversOk = true;
+            if (parameters.CaptureFirstPage)
+                coversOk = await CaptureVolumeCoversAsync(job, parameters.VolumeId, parameters.CaptureFirstPageMissingOnly);
+
             var syncOk = true;
             if (parameters.RegenerateComicInfo)
                 syncOk = await RegenerateComicInfoForDownloadedIssuesAsync(
@@ -2273,7 +2303,7 @@ public partial class InkhoundManager : BaseServiceManager
             if (parameters.ScanKavita)
                 await TriggerKavitaScanAsync(parameters.VolumeId);
 
-            EndJob(syncOk);
+            EndJob(syncOk && coversOk);
         }
         catch (Exception ex)
         {
@@ -2648,6 +2678,8 @@ public partial class InkhoundManager : BaseServiceManager
         }
 
         await ctx.SaveChangesAsync();
+        foreach (var gone in issues.Where(i => i.Status == IssueStatus.MISSING))
+            PruneIssueCovers(gone);
         foreach (var id in changedIssueIds)
             OnDataUpdated?.Invoke(UpdatedData.CreateUpdatedData<Issue>(id));
 
@@ -2820,6 +2852,7 @@ public partial class InkhoundManager : BaseServiceManager
         ctx.IssueDownloads.RemoveRange(ctx.IssueDownloads.Where(d => d.IssueId == issueId));
 
         await ctx.SaveChangesAsync(ct);
+        PruneIssueCovers(issue);
         await RecalculateVolumeStatisticsAsync(ctx, volume.Id, ct);
         OnDataUpdated?.Invoke(UpdatedData.CreateUpdatedData<Issue>(issue.Id));
 
@@ -2834,6 +2867,7 @@ public partial class InkhoundManager : BaseServiceManager
     private static void ClearIssueDownloadState(Issue issue)
     {
         issue.CbzFilename = null;
+        issue.LocalCoverPath = null;
         issue.FileSizeBytes = 0;
         issue.Status = IssueStatus.MISSING;
         issue.DownloadedAt = default;
@@ -3039,6 +3073,16 @@ public partial class InkhoundManager : BaseServiceManager
         // STEP 3 : Generage CBZ
         var archive = await archiveService.CreateCbzFile(parameters.WorkingPath, parameters.Volume, parameters.Issue, comicsInfo, pageFiles, progression);
 
+        // Couverture locale tirée de la première page convertie, avant sa suppression. Les appelants
+        // persistent l'issue puis appellent PruneIssueCovers. Un échec laisse null (repli sur l'image
+        // de la source) sans faire échouer l'import.
+        if (archive is not null && pageFiles.Count > 0)
+        {
+            await using var firstPage = pageFiles[0].OpenRead();
+            parameters.Issue.LocalCoverPath = await archiveService.SaveCoverAsync(
+                firstPage, parameters.Volume.Id, parameters.Issue.Id);
+        }
+
         // STEP 4 : Delete files
         comicsInfo.Delete();
         pageFiles.ForEach(c => c.Delete());
@@ -3102,6 +3146,7 @@ public partial class InkhoundManager : BaseServiceManager
         // Persiste d'abord le statut de l'issue : le recalcul du compteur ci-dessous requête la base
         // et ne verrait pas cette issue si elle n'était pas encore sauvegardée.
         await ctx.SaveChangesAsync();
+        PruneIssueCovers(issue);
         await RecalculateVolumeStatisticsAsync(ctx, volume.Id);
         OnDataUpdated?.Invoke(UpdatedData.CreateUpdatedData<Issue>(issue.Id));
         return true;
@@ -4501,6 +4546,7 @@ public partial class InkhoundManager : BaseServiceManager
                     // elle n'était pas encore sauvegardée (bug historique : le dernier item traité
                     // n'était jamais comptabilisé).
                     await ctx.SaveChangesAsync();
+                    PruneIssueCovers(issue);
                     await RecalculateVolumeStatisticsAsync(ctx, volume.Id);
                     OnDataUpdated?.Invoke(UpdatedData.CreateUpdatedData<Issue>(issue.Id));
                     touchedVolumeIds.Add(volume.Id);

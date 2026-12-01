@@ -1,3 +1,4 @@
+import { VolumeImage } from './volume.service';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 
@@ -27,6 +28,9 @@ export interface DownloadItem {
   volumeTitle: string | null;
   // Vignette de l'issue (à défaut celle du volume) — cartes du Dashboard.
   coverUrl: string | null;
+  /** Les deux couvertures séparées, pour le comparatif : image de la source et capture du fichier. */
+  sourceImage: VolumeImage | null;
+  localCoverUrl: string | null;
   progress: number | null;
   dlspeed: number | null;
   eta: number | null;

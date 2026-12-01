@@ -1,4 +1,5 @@
-﻿using Inkhound.Core.QBittorrent;
+﻿using Inkhound.Core.Models;
+using Inkhound.Core.QBittorrent;
 
 namespace Inkhound.Web.Controllers.Dtos;
 
@@ -22,6 +23,8 @@ public record DownloadItemDto(
     string? IssueTitle,
     string? VolumeTitle,
     string? CoverUrl,
+    VolumeImage? SourceImage,
+    string? LocalCoverUrl,
     double? Progress,
     long? Dlspeed,
     long? Eta,
@@ -49,15 +52,27 @@ public record DownloadItemDto(
         d.Issue?.Title,
         d.Volume?.Title,
         CoverOf(d),
+        SourceImageOf(d),
+        LocalCoverOf(d),
         d.Torrent?.Progress,
         d.Torrent?.Dlspeed,
         d.Torrent?.Eta,
         d.Torrent?.Size,
         d.SharedWith);
 
-    // Vignette de l'issue, à défaut celle du volume — les cartes du Dashboard affichent la
-    // couverture plutôt qu'une simple ligne de texte. Null si aucune des deux n'en a.
+    // Couverture capturée sur la première page du fichier obtenu ; à défaut, image de la source
+    // (issue puis volume) tant qu'aucun fichier n'a été converti. Null si rien n'est disponible.
     private static string? CoverOf(DownloadItemData d)
-        => d.Issue?.Image?.SmallUrl ?? d.Issue?.Image?.ThumbUrl
+        => LocalCoverOf(d)
+           ?? d.Issue?.Image?.SmallUrl ?? d.Issue?.Image?.ThumbUrl
            ?? d.Volume?.Image?.SmallUrl ?? d.Volume?.Image?.ThumbUrl;
+
+    // Même repli que CoverUrl : l'image de l'issue, à défaut celle du volume.
+    private static VolumeImage? SourceImageOf(DownloadItemData d)
+        => (d.Issue?.Image?.SmallUrl ?? d.Issue?.Image?.ThumbUrl) is not null
+            ? d.Issue!.Image
+            : d.Volume?.Image;
+
+    private static string? LocalCoverOf(DownloadItemData d)
+        => d.Issue?.LocalCoverPath is { Length: > 0 } path ? $"/images/{path}" : null;
 }

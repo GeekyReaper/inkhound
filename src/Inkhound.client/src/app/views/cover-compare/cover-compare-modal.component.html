@@ -1,0 +1,38 @@
+<c-modal
+  [visible]="visible()"
+  (visibleChange)="visible.set($event)"
+  size="xl"
+  alignment="center">
+  <c-modal-header>
+    <h5 cModalTitle class="text-truncate">{{ title() }}</h5>
+    <button cButtonClose (click)="visible.set(false)"></button>
+  </c-modal-header>
+  <c-modal-body class="p-2">
+    @if (visible()) {
+      <div class="d-flex justify-content-center gap-2">
+        @for (cover of covers(); track cover.key) {
+          <figure class="d-flex flex-column align-items-center mb-0" style="flex: 1 1 0; min-width: 0;">
+            <figcaption class="text-center small mb-1">
+              <span class="fw-semibold">{{ cover.label }}</span>
+              @if (sizes()[largeSrc(cover)]; as size) {
+                <span class="text-body-secondary d-block">{{ size }}</span>
+              }
+            </figcaption>
+            <a [href]="largeSrc(cover)" target="_blank" rel="noopener" title="Open original">
+              <img [src]="largeSrc(cover)" [alt]="cover.label"
+                   (load)="onLargeLoad(cover, $event)" (error)="onLargeError(cover)"
+                   style="max-width: 100%; max-height: 75vh; object-fit: contain;" />
+            </a>
+          </figure>
+        }
+      </div>
+    }
+  </c-modal-body>
+  @if (link()) {
+    <c-modal-footer>
+      <button cButton color="primary" (click)="followLink()">
+        <svg cIcon name="cil-info" class="me-1"></svg>{{ linkLabel() }}
+      </button>
+    </c-modal-footer>
+  }
+</c-modal>

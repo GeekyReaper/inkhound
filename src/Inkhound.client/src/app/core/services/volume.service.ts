@@ -79,12 +79,16 @@ export interface Volume {
 // issues encore inconnues (défaut UI), false = re-synchroniser toutes les issues (historique).
 // checkFiles : étape avant "Recalculate statistics" — vérifie que chaque CBZ d'une issue téléchargée
 // est toujours sur disque (sinon → MISSING) et que son analyse CBZ est à jour.
+// captureFirstPage : enregistre la première page de chaque CBZ comme couverture de l'album ;
+// captureFirstPageMissingOnly (radio) : seulement les albums sans couverture locale.
 // regenerateComicInfoNewOnly : radio sous "Regenerate ComicInfo.xml" — true = ne (ré)injecter que
 // dans les CBZ sans ComicInfo.xml (défaut UI), false = réécrire dans toutes les issues téléchargées.
 export interface RefreshVolumeOptions {
   syncFromSource:             boolean;
   syncNewIssuesOnly:          boolean;
   checkFiles:                 boolean;
+  captureFirstPage:            boolean;
+  captureFirstPageMissingOnly: boolean;
   recalculateStatistics:      boolean;
   regenerateComicInfo:        boolean;
   regenerateComicInfoNewOnly: boolean;

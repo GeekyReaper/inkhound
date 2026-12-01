@@ -429,6 +429,25 @@ avant** la fusion, puis l'ensemble est retrié par score :
 - Auth : API key Kavita
 - Options dans `KavitaOptions`
 
+## Couvertures locales (`Issue.LocalCoverPath`)
+
+Première page du fichier d'un album : WebP, hauteur max 1600 px (jamais agrandie), rangée sous
+`{ImagesPath}/covers/{volumeId:N}/{issueId:N}-{ticks}.webp`. `LocalCoverPath` est relatif à
+`ImagesPath` et séparé par `/` (URL = `/images/{LocalCoverPath}`). Stockage dans
+`ComicArchiveGenerator/ArchiveService.Covers.cs`, logique dans `inkhoundManager.Covers.cs`.
+
+- **Capture à la conversion** : `ImportArchiveAsync`, sur `pageFiles[0]` avant suppression des pages
+  (downloads, import d'une issue, import de dossier). Un échec laisse `null` sans bloquer l'import.
+- **Rattrapage** : case « Capture first page » du Refresh (`CaptureFirstPage`,
+  `CaptureFirstPageMissingOnly`), étape `CaptureVolumeCoversAsync` après « Check files », toutes
+  catégories. Un volume **manuel** lance alors un job `CaptureOnly` (ni sync ni renommage).
+- **Nom unique** (ticks) pour éviter un cache navigateur périmé : appeler `PruneIssueCovers(issue)`
+  **après** `SaveChangesAsync`, jamais avant.
+- **Nettoyage** : retour à MISSING (`ClearIssueDownloadState` + `PruneIssueCovers`) ; suppression
+  d'un volume ou d'une library → dossier `covers/{volumeId}`, même sans `deleteFiles`.
+- `/images` est servi depuis `data/images` en dur (`Program.cs`) : changer `ImagesPath` casserait
+  l'affichage. La sauvegarde de base n'inclut pas les images (recréables via le Refresh).
+
 ## Pipeline de traitement d'une Issue
 
 ```

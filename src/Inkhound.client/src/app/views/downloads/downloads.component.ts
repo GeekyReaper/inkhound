@@ -58,7 +58,8 @@ export class DownloadsComponent {
   // premier).
   filterMode = signal<'active' | 'done'>('active');
 
-  readonly pageSize   = 20;
+  // 24 : multiple de 2, 3, 4 et 6 — la grille de cartes reste pleine à chaque largeur d'écran.
+  readonly pageSize   = 24;
   currentPage         = signal(1);
   pageResult          = signal<DownloadsPageResult | null>(null);
   readonly items      = computed(() => this.pageResult()?.items ?? []);

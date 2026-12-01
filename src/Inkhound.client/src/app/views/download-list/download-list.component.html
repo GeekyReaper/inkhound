@@ -4,103 +4,158 @@
   </c-alert>
 }
 
-<div class="table-responsive">
-  <table cTable [hover]="true" class="mb-0 table-stack">
-    <thead>
-      <tr>
-        @if (showVolume()) {
-          <th>Volume / Issue</th>
-        }
-        <th class="col-identity">Torrent</th>
-        <th style="width: 100px;">Status</th>
-        <th style="width: 140px;">Progress</th>
-        <th style="width: 90px;">Speed</th>
-        <th style="width: 80px;">ETA</th>
-        <th style="width: 85px;">Size</th>
-        <th style="width: 110px;">Added</th>
-        <th style="width: 130px;"></th>
-      </tr>
-    </thead>
-    <tbody>
-      @for (item of items(); track item.id) {
-        <tr>
-          @if (showVolume()) {
-            <td class="align-middle col-full col-title">
-              <span class="dl-vol fw-semibold small">{{ item.volumeTitle ?? '—' }}</span>
-              @if (item.issueNumber !== null) {
-                <span class="dl-sep">|</span>
-                <span class="dl-issue text-body-secondary small">#{{ item.issueNumber }}@if (item.issueTitle) { — {{ item.issueTitle }} }</span>
-              }
-            </td>
-          }
-          <td class="align-middle text-break small col-identity">
-            {{ item.torrentTitle || item.torrentHash || '—' }}
-          </td>
-          <td class="align-middle col-status">
-            <c-badge [color]="statusBadgeColor(item.status)">{{ item.status }}</c-badge>
-          </td>
-          <td class="align-middle col-full col-progress">
+@if (layout() === 'cards') {
+  <c-row class="g-3">
+    @for (item of items(); track item.id) {
+      <c-col xs="6" sm="4" md="3" xl="2">
+        <app-download-card [item]="item" [showIssueTitle]="true" [fullTorrentName]="true"
+                           [zoomable]="true" (zoom)="zoomedItem.set(item)">
+          <div class="mt-2">
             @if (item.progress !== null) {
-              <c-progress class="mb-1" style="height: 6px;">
+              <c-progress style="height: 6px;">
                 <c-progress-bar
                   [color]="item.status === 'Finished' ? 'success' : 'primary'"
                   [value]="item.progress * 100">
                 </c-progress-bar>
               </c-progress>
-              <div class="text-body-secondary" style="font-size: 0.7rem;">
-                {{ item.progress * 100 | number:'1.0-0' }}%
-              </div>
-            } @else {
-              <span class="text-body-secondary small">Tracking...</span>
             }
-          </td>
-          <td class="align-middle text-nowrap small col-speed">{{ formatSpeed(item.dlspeed) }}</td>
-          <td class="align-middle text-nowrap small col-eta">{{ formatEta(item.eta) }}</td>
-          <td class="align-middle text-nowrap small col-size">{{ formatSize(item.size) }}</td>
-          <td class="align-middle text-nowrap small col-added">
-            <span class="dl-meta">
-              <svg cIcon name="cilCalendar" size="sm" class="dl-meta-icon"></svg>
+            <div class="d-flex flex-wrap column-gap-2 text-body-secondary mt-1" style="font-size: 0.7rem;">
+              @if (item.progress !== null) {
+                <span class="fw-semibold">{{ item.progress * 100 | number:'1.0-0' }}%</span>
+              } @else {
+                <span>Tracking...</span>
+              }
+              <span title="Speed">{{ formatSpeed(item.dlspeed) }}</span>
+              <span title="ETA">{{ formatEta(item.eta) }}</span>
+              <span title="Size">{{ formatSize(item.size) }}</span>
+            </div>
+            <div class="d-flex align-items-center gap-1 text-body-secondary mt-1" style="font-size: 0.7rem;"
+                 title="Added">
+              <svg cIcon name="cilCalendar" size="sm"></svg>
               {{ formatAdded(item.addedAt) }}
-            </span>
-          </td>
-          <td class="align-middle text-nowrap col-full col-actions">
-            @if (showVolume() && item.libraryId && item.volumeId) {
-              <a cButton color="secondary" variant="ghost" size="sm" class="btn-go-issue"
-                 [routerLink]="['/library', item.libraryId, 'volume', item.volumeId, 'issue', item.issueId]"
-                 title="Go to issue">
-                <svg cIcon name="cilExternalLink" size="sm"></svg>
-              </a>
-            }
-            @if (canProcess(item)) {
-              <button cButton color="secondary" variant="ghost" size="sm"
-                      [disabled]="processingIds().has(item.id)"
-                      (click)="processOne(item)"
-                      title="Process">
-                @if (processingIds().has(item.id)) {
-                  <c-spinner size="sm"></c-spinner>
-                } @else {
-                  <svg cIcon name="cilCloudDownload" size="sm"></svg>
-                }
-              </button>
-            }
-            @if (item.status === 'NotFound') {
-              <button cButton color="secondary" variant="ghost" size="sm"
-                      (click)="openEditModal(item)"
-                      title="Fix hash">
-                <svg cIcon name="cilPencil" size="sm"></svg>
-              </button>
-            }
-            <button cButton color="danger" variant="ghost" size="sm"
-                    (click)="requestDelete(item)"
-                    title="Delete">
-              <svg cIcon name="cilTrash" size="sm"></svg>
-            </button>
-          </td>
+            </div>
+          </div>
+
+          <!-- stopPropagation : toute la carte est un lien vers l'issue -->
+          <div class="d-flex justify-content-end border-top mt-2 pt-1" (click)="$event.stopPropagation()">
+            <ng-container *ngTemplateOutlet="rowActions; context: { $implicit: item }" />
+          </div>
+        </app-download-card>
+      </c-col>
+    }
+  </c-row>
+
+  <app-cover-compare-modal
+    [covers]="zoomCovers()"
+    [title]="zoomTitle()"
+    [visible]="zoomedItem() !== null"
+    (visibleChange)="!$event && zoomedItem.set(null)"
+    [link]="zoomLink()"
+    linkLabel="Go to issue" />
+} @else {
+  <div class="table-responsive">
+    <table cTable [hover]="true" class="mb-0 table-stack">
+      <thead>
+        <tr>
+          @if (showVolume()) {
+            <th>Volume / Issue</th>
+          }
+          <th class="col-identity">Torrent</th>
+          <th style="width: 100px;">Status</th>
+          <th style="width: 140px;">Progress</th>
+          <th style="width: 90px;">Speed</th>
+          <th style="width: 80px;">ETA</th>
+          <th style="width: 85px;">Size</th>
+          <th style="width: 110px;">Added</th>
+          <th style="width: 130px;"></th>
         </tr>
+      </thead>
+      <tbody>
+        @for (item of items(); track item.id) {
+          <tr>
+            @if (showVolume()) {
+              <td class="align-middle col-full col-title">
+                <span class="dl-vol fw-semibold small">{{ item.volumeTitle ?? '—' }}</span>
+                @if (item.issueNumber !== null) {
+                  <span class="dl-sep">|</span>
+                  <span class="dl-issue text-body-secondary small">#{{ item.issueNumber }}@if (item.issueTitle) { — {{ item.issueTitle }} }</span>
+                }
+              </td>
+            }
+            <td class="align-middle text-break small col-identity">
+              {{ item.torrentTitle || item.torrentHash || '—' }}
+            </td>
+            <td class="align-middle col-status">
+              <c-badge [color]="statusBadgeColor(item.status)">{{ item.status }}</c-badge>
+            </td>
+            <td class="align-middle col-full col-progress">
+              @if (item.progress !== null) {
+                <c-progress class="mb-1" style="height: 6px;">
+                  <c-progress-bar
+                    [color]="item.status === 'Finished' ? 'success' : 'primary'"
+                    [value]="item.progress * 100">
+                  </c-progress-bar>
+                </c-progress>
+                <div class="text-body-secondary" style="font-size: 0.7rem;">
+                  {{ item.progress * 100 | number:'1.0-0' }}%
+                </div>
+              } @else {
+                <span class="text-body-secondary small">Tracking...</span>
+              }
+            </td>
+            <td class="align-middle text-nowrap small col-speed">{{ formatSpeed(item.dlspeed) }}</td>
+            <td class="align-middle text-nowrap small col-eta">{{ formatEta(item.eta) }}</td>
+            <td class="align-middle text-nowrap small col-size">{{ formatSize(item.size) }}</td>
+            <td class="align-middle text-nowrap small col-added">
+              <span class="dl-meta">
+                <svg cIcon name="cilCalendar" size="sm" class="dl-meta-icon"></svg>
+                {{ formatAdded(item.addedAt) }}
+              </span>
+            </td>
+            <td class="align-middle text-nowrap col-full col-actions">
+              @if (showVolume() && item.libraryId && item.volumeId) {
+                <a cButton color="secondary" variant="ghost" size="sm" class="btn-go-issue"
+                   [routerLink]="['/library', item.libraryId, 'volume', item.volumeId, 'issue', item.issueId]"
+                   title="Go to issue">
+                  <svg cIcon name="cilExternalLink" size="sm"></svg>
+                </a>
+              }
+              <ng-container *ngTemplateOutlet="rowActions; context: { $implicit: item }" />
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+
+<!-- Actions d'un download, communes au tableau et aux cartes -->
+<ng-template #rowActions let-item>
+  @if (canProcess(item)) {
+    <button cButton color="secondary" variant="ghost" size="sm"
+            [disabled]="processingIds().has(item.id)"
+            (click)="processOne(item)"
+            title="Process">
+      @if (processingIds().has(item.id)) {
+        <c-spinner size="sm"></c-spinner>
+      } @else {
+        <svg cIcon name="cilCloudDownload" size="sm"></svg>
       }
-    </tbody>
-  </table>
-</div>
+    </button>
+  }
+  @if (item.status === 'NotFound') {
+    <button cButton color="secondary" variant="ghost" size="sm"
+            (click)="openEditModal(item)"
+            title="Fix hash">
+      <svg cIcon name="cilPencil" size="sm"></svg>
+    </button>
+  }
+  <button cButton color="danger" variant="ghost" size="sm"
+          (click)="requestDelete(item)"
+          title="Delete">
+    <svg cIcon name="cilTrash" size="sm"></svg>
+  </button>
+</ng-template>
 
 <!-- Modale « Fix download » : corriger le hash d'un torrent orphelin (NotFound) -->
 <c-modal

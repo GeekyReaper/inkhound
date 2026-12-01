@@ -22,6 +22,7 @@ import { JobPanelComponent } from '../job-panel/job-panel.component';
 import { ExportPanelComponent } from '../export-panel/export-panel.component';
 import { ProwlarrSearchComponent } from '../prowlarr-search/prowlarr-search.component';
 import { SelectPathComponent } from '../select-path/select-path.component';
+import { CoverCompareComponent } from '../cover-compare/cover-compare.component';
 import { UpdatedData } from '../../core/models/hub.models';
 import { SmartDatePipe } from '../../core/pipes/smart-date.pipe';
 
@@ -40,7 +41,8 @@ import { SmartDatePipe } from '../../core/pipes/smart-date.pipe';
     ExportPanelComponent, NgTemplateOutlet,
     ProwlarrSearchComponent,
     SelectPathComponent,
-    DownloadListComponent
+    DownloadListComponent,
+    CoverCompareComponent
   ]
 })
 export class IssueComponent {
@@ -61,6 +63,11 @@ export class IssueComponent {
   readonly ISSUE_STATUSES: IssueStatus[] = ['MISSING', 'DOWNLOADING', 'DOWNLOADED'];
 
   issue         = signal<Issue | null>(null);
+  // Image de la source et capture du fichier toutes deux disponibles → affichage côte à côte.
+  readonly comparing = computed(() => {
+    const issue = this.issue();
+    return !!issue?.localCoverUrl && !!(issue.image?.smallUrl ?? issue.image?.thumbUrl);
+  });
   loading       = signal(true);
   loadError     = signal<string | null>(null);
   analyzing     = signal(false);

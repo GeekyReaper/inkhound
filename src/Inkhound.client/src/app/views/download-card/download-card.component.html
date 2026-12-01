@@ -1,7 +1,10 @@
 <c-card class="h-100" [style.cursor]="link() ? 'pointer' : null" [routerLink]="link()">
   <div class="position-relative rounded-top overflow-hidden" style="aspect-ratio: 2/3;">
     @if (cover(); as imgUrl) {
-      <img [src]="imgUrl" [alt]="title()"
+      <img [src]="imgUrl" [alt]="title()" loading="lazy"
+           [style.cursor]="zoomable() ? 'zoom-in' : null"
+           [attr.title]="zoomable() ? 'View full size' : null"
+           (click)="onCoverClick($event)"
            style="width: 100%; height: 100%; object-fit: cover; object-position: top;" />
     } @else {
       <div class="bg-body-secondary h-100 d-flex align-items-center justify-content-center">
@@ -21,9 +24,14 @@
 
   <c-card-body class="p-2">
     <div class="small fw-semibold lh-sm text-truncate" [title]="title()">{{ title() }}</div>
-    <div class="text-body-secondary text-truncate mt-1" style="font-size: 0.7rem;"
+    @if (showIssueTitle() && item().issueTitle) {
+      <div class="small text-truncate" [title]="item().issueTitle">{{ item().issueTitle }}</div>
+    }
+    <div class="text-body-secondary mt-1" style="font-size: 0.7rem;"
+         [class.text-truncate]="!fullTorrentName()" [class.text-break]="fullTorrentName()"
          [title]="item().torrentTitle || item().torrentHash">
       {{ item().torrentTitle || item().torrentHash }}
     </div>
+    <ng-content />
   </c-card-body>
 </c-card>

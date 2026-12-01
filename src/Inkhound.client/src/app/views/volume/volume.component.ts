@@ -110,6 +110,7 @@ export class VolumeComponent {
   refreshModalVisible = signal(false);
   refreshOptions = signal<RefreshVolumeOptions>({
     syncFromSource: true, syncNewIssuesOnly: true, checkFiles: true,
+    captureFirstPage: false, captureFirstPageMissingOnly: true,
     recalculateStatistics: true, regenerateComicInfo: true, regenerateComicInfoNewOnly: true,
     scanKavita: true
   });
@@ -325,6 +326,8 @@ export class VolumeComponent {
       syncFromSource: true,
       syncNewIssuesOnly: true,
       checkFiles: this.hasDownloadedIssues(),
+      captureFirstPage: false,
+      captureFirstPageMissingOnly: true,
       recalculateStatistics: true,
       regenerateComicInfo: this.hasDownloadedIssues(),
       regenerateComicInfoNewOnly: true,

@@ -18,7 +18,7 @@ using SkiaSharp;
 namespace Inkhound.Core.ComicArchiveGenerator;
 
 public enum EArchiveType { PDF, CBR, CBZ, TAR, UNKNOW }
-public class ArchiveService : BaseService<ArchiveOption>
+public partial class ArchiveService : BaseService<ArchiveOption>
 {
     public ArchiveService()
     {

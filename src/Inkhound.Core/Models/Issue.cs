@@ -67,6 +67,10 @@ public class Issue
 
     public string? CbzFilename { get; set; }
 
+    // Couverture capturée sur la première page du fichier, relative à ArchiveOption.ImagesPath
+    // (servie sous /images/) ; null tant qu'aucun fichier n'a été converti ou rattrapé.
+    public string? LocalCoverPath { get; set; }
+
     public int FileSizeBytes { get; set; } = 0;
 
     public DateTime DownloadedAt { get; set; }

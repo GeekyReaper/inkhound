@@ -389,7 +389,7 @@
     <p class="text-body-secondary small">
       This will start one independent job per volume ({{ volumes().length }} total).
       @if (manualVolumeCount() > 0) {
-        {{ manualVolumeCount() }} manually-added volume(s) will be skipped (no external source).
+        {{ manualVolumeCount() }} manually-added volume(s) have no external source: they are only processed by "Capture first page".
       }
     </p>
     <div class="mb-3">
@@ -443,6 +443,44 @@
           </span>
         </label>
       </c-form-check>
+    </div>
+    <div class="mb-3">
+      <c-form-check>
+        <input cFormCheckInput type="checkbox" id="lib-refresh-capture"
+               [checked]="refreshOptions().captureFirstPage"
+               [disabled]="!canCaptureFirstPage()"
+               (change)="toggleRefreshOption('captureFirstPage')" />
+        <label cFormCheckLabel for="lib-refresh-capture" [class.text-body-tertiary]="!canCaptureFirstPage()">
+          Capture first page (downloaded issues)
+          <span class="text-body-secondary small d-block">
+            @if (canCaptureFirstPage()) {
+              Save the first page of each CBZ as the album's cover
+            } @else {
+              No downloaded issue to capture.
+            }
+          </span>
+        </label>
+      </c-form-check>
+      <div class="ms-4 mt-1">
+        <c-form-check>
+          <input cFormCheckInput type="radio" id="lib-refresh-capture-scope-missing" name="libRefreshCaptureScope"
+                 [checked]="refreshOptions().captureFirstPageMissingOnly"
+                 [disabled]="!refreshOptions().captureFirstPage"
+                 (change)="setCaptureScope(true)" />
+          <label cFormCheckLabel for="lib-refresh-capture-scope-missing" [class.text-body-tertiary]="!refreshOptions().captureFirstPage">
+            Missing only <span class="text-body-secondary small">— faster: only issues without a captured cover</span>
+          </label>
+        </c-form-check>
+        <c-form-check>
+          <input cFormCheckInput type="radio" id="lib-refresh-capture-scope-all" name="libRefreshCaptureScope"
+                 [checked]="!refreshOptions().captureFirstPageMissingOnly"
+                 [disabled]="!refreshOptions().captureFirstPage"
+                 (change)="setCaptureScope(false)" />
+          <label cFormCheckLabel for="lib-refresh-capture-scope-all" [class.text-body-tertiary]="!refreshOptions().captureFirstPage">
+            ALL issues <span class="text-body-secondary small">— captures every cover again</span>
+          </label>
+        </c-form-check>
+      </div>
     </div>
     <div class="mb-3">
       <c-form-check>
