@@ -450,8 +450,8 @@ interface RefreshVolumeOptions {
   syncFromSource: boolean;
   syncNewIssuesOnly: boolean;   // radio sous "Sync with source" : true = NEW only (défaut UI),
                                 // false = re-sync de toutes les issues (historique). setSyncScope().
-  captureFirstPage: boolean;    // case "Capture first page" (popup Library seulement ; la page
-                                // Volume envoie false) : première page de chaque CBZ → couverture.
+  captureFirstPage: boolean;    // case "Capture first page" (popups Library et Volume, cochée par
+                                // défaut s'il y a des issues téléchargées) : 1re page du CBZ → couverture.
   captureFirstPageMissingOnly: boolean; // radio : true = albums sans couverture locale (défaut UI)
   checkFiles: boolean;          // case avant "Recalculate statistics" : vérifie présence disque +
                                 // à-jour de l'analyse CBZ des issues téléchargées (absent → missing).

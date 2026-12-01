@@ -110,13 +110,13 @@ export class VolumeComponent {
   refreshModalVisible = signal(false);
   refreshOptions = signal<RefreshVolumeOptions>({
     syncFromSource: true, syncNewIssuesOnly: true, checkFiles: true,
-    captureFirstPage: false, captureFirstPageMissingOnly: true,
+    captureFirstPage: true, captureFirstPageMissingOnly: true,
     recalculateStatistics: true, regenerateComicInfo: true, regenerateComicInfoNewOnly: true,
     scanKavita: true
   });
   refreshCanRun = computed(() => {
     const o = this.refreshOptions();
-    return o.syncFromSource || o.checkFiles || o.recalculateStatistics || o.regenerateComicInfo || o.scanKavita;
+    return o.syncFromSource || o.checkFiles || o.captureFirstPage || o.recalculateStatistics || o.regenerateComicInfo || o.scanKavita;
   });
 
   sourceLabel = computed(() => {
@@ -326,7 +326,7 @@ export class VolumeComponent {
       syncFromSource: true,
       syncNewIssuesOnly: true,
       checkFiles: this.hasDownloadedIssues(),
-      captureFirstPage: false,
+      captureFirstPage: this.hasDownloadedIssues(),
       captureFirstPageMissingOnly: true,
       recalculateStatistics: true,
       regenerateComicInfo: this.hasDownloadedIssues(),
@@ -343,6 +343,11 @@ export class VolumeComponent {
   // Radio "NEW issues only" / "ALL issues" sous la case "Sync with source" (ne se toggle pas).
   setSyncScope(newIssuesOnly: boolean): void {
     this.refreshOptions.update(o => ({ ...o, syncNewIssuesOnly: newIssuesOnly }));
+  }
+
+  // Radio "Missing only" / "ALL issues" sous la case "Capture first page" (ne se toggle pas).
+  setCaptureScope(missingOnly: boolean): void {
+    this.refreshOptions.update(o => ({ ...o, captureFirstPageMissingOnly: missingOnly }));
   }
 
   // Radio "NEW only" / "ALL" sous la case "Regenerate ComicInfo.xml" (ne se toggle pas).
