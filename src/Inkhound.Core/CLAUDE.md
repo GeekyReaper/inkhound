@@ -167,6 +167,16 @@ Vues ciblées, toutes bâties sur `EnrichDownloadsAsync(ctx, …)` avec le conte
 | `GetVolumeDownloadsAsync(volumeId)` | badges de la liste des issues — **un seul** appel qBittorrent pour tout le volume (jointure sur `Issues`, `IssueDownload` n'ayant pas de `VolumeId`) |
 | `GetStalledDownloadsAsync(limit)` | section « Stalled downloads » du Dashboard |
 
+**Validation manuelle (`IssueDownload.VerifiedAt`)** — `DateTime?` (`null` = non vérifié), posée ou
+retirée par `SetDownloadVerifiedAsync(id, verified)` (opération simple, pas de job). Seul un download
+`Done` peut être validé ; une validation déjà posée garde sa date. Aucun effet sur le statut du
+download ni de l'issue ; `OnDataUpdated<Issue>` est émis. `UpdateDownloadHashAsync` la remet à
+`null`, et `ResetIssueVerificationAsync` efface toutes celles d'une issue dont le fichier est
+remplacé (import manuel ou traitement d'un download). `GetVerifiedIssueDatesAsync(issueIds)` : une
+issue est vérifiée dès qu'un de ses downloads `Done` l'est. `SetIssueVerifiedAsync(issueId, …)`
+(page Issue) valide tous les downloads `Done` d'une issue `DOWNLOADED`, ou efface ses validations. `GetDownloadsPageAsync(…, verified: bool?)`
+filtre côté SQL (`null` = tous). Les lignes antérieures à la colonne sont non vérifiées.
+
 ### IssueTorrentBan
 Couple (Issue, Torrent) banni — table `IssueTorrentBans`.
 ```
@@ -178,6 +188,15 @@ partageant le hash ; les doublons (même issue + même URL/hash/titre) ne sont p
 chemins de purge (`DeleteVolumeAsync`, `DeleteLibraryAsync`, `CheckVolumeFilesAsync`,
 `DeleteIssueFileAsync`) **ne bannissent pas** ; volume et library purgent en revanche les bans de
 leurs issues en cascade.
+
+`DeleteDownloadAsync(..., deleteFile: true)` (case de la page Downloads, cochée par défaut ;
+paramètre à `false` par défaut) supprime aussi les CBZ des issues dont la ligne est supprimée : celle
+du download demandé, plus celles des jumelles **si le torrent a réellement été retiré**. Les fichiers
+partent après le torrent. Échec sur un fichier : sans retrait du torrent rien n'est touché ; sinon
+l'issue garde fichier et état (`FileErrors` du `DeleteDownloadResult`). `GetDownloadIssueFilesAsync`
+liste les fichiers concernés pour la confirmation. Chaque issue vidée est réinitialisée, ses autres
+downloads `Done` sont retirés sans ban, ceux en
+cours sont conservés (issue `DOWNLOADING`, sinon `MISSING`).
 
 **Effet au scoring** (`Scoring/TorrentBanIndex.cs`, testé) : l'appelant charge l'index du périmètre
 voulu — `LoadBanIndexForIssueAsync(issueId)` pour une recherche par issue,

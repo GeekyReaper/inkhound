@@ -24,6 +24,39 @@ function Test-DockerTagExists {
     return $LASTEXITCODE -eq 0
 }
 
+# Le moteur Docker répond-il ? La fenêtre de Docker Desktop peut être ouverte sans que le moteur
+# soit prêt : seule une réponse du serveur fait foi. Même précaution que ci-dessus pour stderr.
+function Test-DockerRunning {
+    $ErrorActionPreference = 'SilentlyContinue'
+    $serverVersion = docker info --format '{{.ServerVersion}}' 2>$null
+    return $LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace("$serverVersion")
+}
+
+# Lance Docker Desktop si le moteur ne répond pas, puis attend qu'il soit prêt.
+function Start-DockerIfNeeded {
+    param([int]$TimeoutSeconds = 180)
+
+    if (Test-DockerRunning) { return }
+
+    $desktop = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
+    if (-not (Test-Path $desktop)) { throw "Docker is not running and Docker Desktop was not found at '$desktop'" }
+
+    Write-Host "==> Docker is not running, starting Docker Desktop (up to $TimeoutSeconds s)"
+    Start-Process -FilePath $desktop
+
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        Start-Sleep -Seconds 3
+        if (Test-DockerRunning) {
+            Write-Host "==> Docker is ready ($([int]$watch.Elapsed.TotalSeconds) s)"
+            return
+        }
+    }
+    throw "Docker did not become ready within $TimeoutSeconds seconds. Check Docker Desktop, then run the task again."
+}
+
+Start-DockerIfNeeded
+
 $tag = $baseTag
 if (Test-DockerTagExists "$image`:$tag") {
     $suffixIndex = 0

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BadgeComponent, CardBodyComponent, CardComponent } from '@coreui/angular';
+import { IconDirective } from '@coreui/icons-angular';
 import { DownloadItem } from '../../core/services/qbittorrent.service';
 import { downloadStatusColor } from '../../core/util/download-format';
 
@@ -14,7 +15,7 @@ import { downloadStatusColor } from '../../core/util/download-format';
   selector: 'app-download-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CardComponent, CardBodyComponent, BadgeComponent, RouterLink],
+  imports: [CardComponent, CardBodyComponent, BadgeComponent, RouterLink, IconDirective],
   templateUrl: './download-card.component.html'
 })
 export class DownloadCardComponent {
@@ -31,6 +32,9 @@ export class DownloadCardComponent {
   readonly zoom = output<void>();
 
   readonly cover = computed(() => this.item().coverUrl);
+
+  /** Download validé à la main : cadre vert et bandeau « Verified » au pied de la couverture. */
+  readonly verified = computed(() => this.item().verifiedAt !== null);
 
   // Titre affiché : celui du volume, à défaut le nom du torrent (download orphelin).
   readonly title = computed(() => this.item().volumeTitle ?? this.item().torrentTitle);

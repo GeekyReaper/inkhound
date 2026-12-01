@@ -104,6 +104,30 @@
       }
     },
     {
+      "label": "stop-backend",
+      "detail": "Stop every local Inkhound.Web instance (debug, orphaned, dotnet run/watch) to free the port and the DLLs",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", "${workspaceFolder}/scripts/stop-backend.ps1"
+      ],
+      "presentation": {
+        "group": "dev",
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "prepare-debug-backend",
+      "detail": "Stop running backends, then build (preLaunchTask of the backend debug configuration)",
+      "dependsOn": ["stop-backend", "build-dotnet"],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
       "label": "docker-release",
       "detail": "Build the full project via Docker and push geekyreaper/inkhound:<yyyy.MM.dd> + :latest to Docker Hub",
       "type": "shell",

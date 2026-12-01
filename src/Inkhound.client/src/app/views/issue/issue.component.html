@@ -23,13 +23,8 @@
             <span class="text-body-secondary fs-5">— {{ issue()!.title }}</span>
           }
           <span [class]="issueStatusBadgeClass(issue()!.status)">{{ issue()!.status }}</span>
-          <!-- Couverture capturée sur le fichier : présente, ou manquante pour un album téléchargé -->
-          @if (issue()!.localCoverUrl) {
-            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle"
-                  title="The first page of this issue's file has been captured">
-              <svg cIcon name="cilImage" size="sm" class="me-1"></svg>Page captured
-            </span>
-          } @else if (issue()!.status === 'DOWNLOADED') {
+          <!-- Album téléchargé sans couverture capturée sur son fichier -->
+          @if (!issue()!.localCoverUrl && issue()!.status === 'DOWNLOADED') {
             <span class="badge bg-body-secondary text-body-secondary border"
                   title="Run Refresh on the library with &quot;Capture first page&quot;">
               <svg cIcon name="cilImage" size="sm" class="me-1"></svg>No captured page
@@ -50,7 +45,29 @@
       <!-- Colonne élargie quand les deux couvertures sont à comparer -->
       <c-col [md]="comparing() ? 5 : 3" [lg]="comparing() ? 4 : 2" [class.mb-3]="true">
         <app-cover-compare [source]="issue()!.image" [fileUrl]="issue()!.localCoverUrl"
-                           [title]="'Issue #' + issue()!.issueNumber" />
+                           [title]="'Issue #' + issue()!.issueNumber" [hasFooterContent]="canVerify()">
+          @if (canVerify()) {
+            <div class="me-auto d-flex align-items-center gap-3">
+              <app-verified-switch inputId="issue-verified-zoom" [large]="true"
+                                   [checked]="!!issue()!.verifiedAt" [disabled]="verifying()"
+                                   (toggled)="setVerified($event)" />
+              @if (verifyError()) {
+                <span class="text-danger small">{{ verifyError() }}</span>
+              }
+            </div>
+          }
+        </app-cover-compare>
+        @if (canVerify()) {
+          <div class="d-flex justify-content-start mt-2">
+            <app-verified-switch inputId="issue-verified"
+                                 [attr.title]="issue()!.verifiedAt ? 'Verified: ' + (issue()!.verifiedAt | smartDate) : null"
+                                 [checked]="!!issue()!.verifiedAt" [disabled]="verifying()"
+                                 (toggled)="setVerified($event)" />
+          </div>
+        }
+        @if (verifyError()) {
+          <c-alert color="danger" class="mt-2 mb-0 py-2 small">{{ verifyError() }}</c-alert>
+        }
       </c-col>
 
       <c-col [md]="comparing() ? 7 : 9" [lg]="comparing() ? 8 : 10">

@@ -17,6 +17,8 @@ import { JobContext } from '../../core/models/hub.models';
 import { JobConsoleModalComponent } from '../job-console-modal/job-console-modal.component';
 import { DownloadListComponent } from '../download-list/download-list.component';
 
+type DownloadFilter = 'active' | 'review' | 'verified';
+
 @Component({
   selector: 'app-downloads',
   standalone: true,
@@ -36,7 +38,8 @@ export class DownloadsComponent {
   private hub          = inject(HubService);
   readonly #destroyRef = inject(DestroyRef);
 
-  // "Active" regroupe tout ce qui n'est pas encore terminé/rangé ; "Done" est à part.
+  // "Active" regroupe tout ce qui n'est pas encore terminé/rangé ; les downloads terminés (Done)
+  // sont répartis entre "Review" et "Verified" selon la validation manuelle.
   readonly ACTIVE_STATUSES: DownloadStatus[] =
     ['Downloading', 'Stalled', 'Paused', 'Finished', 'Syncing', 'Error', 'Unknown', 'NotFound'];
   readonly DONE_STATUSES: DownloadStatus[] = ['Done'];
@@ -54,9 +57,8 @@ export class DownloadsComponent {
   // Le rendu d'une ligne, ses actions et les modales (fix hash / suppression) vivent dans
   // app-download-list, partagé avec la page Issue.
 
-  // Choix exclusif — Active par défaut (Done, déjà traités, n'a que peu d'intérêt à être vu en
-  // premier).
-  filterMode = signal<'active' | 'done'>('active');
+  // Choix exclusif — Review par défaut : les downloads terminés qui restent à contrôler.
+  filterMode = signal<DownloadFilter>('review');
 
   // 24 : multiple de 2, 3, 4 et 6 — la grille de cartes reste pleine à chaque largeur d'écran.
   readonly pageSize   = 24;
@@ -75,11 +77,15 @@ export class DownloadsComponent {
     return Array.from({ length: end - start + 1 }, (_, i) => start + i);
   });
 
-  private readonly fetchParams = computed(() => ({
-    statuses: this.filterMode() === 'active' ? this.ACTIVE_STATUSES : this.DONE_STATUSES,
-    page: this.currentPage(),
-    tick: this.reloadTick()
-  }));
+  private readonly fetchParams = computed(() => {
+    const mode = this.filterMode();
+    return {
+      statuses: mode === 'active' ? this.ACTIVE_STATUSES : this.DONE_STATUSES,
+      verified: mode === 'active' ? undefined : mode === 'verified',
+      page: this.currentPage(),
+      tick: this.reloadTick()
+    };
+  });
 
   readonly activeJobs = computed(() =>
     this.hub.jobs().filter(j =>
@@ -96,13 +102,18 @@ export class DownloadsComponent {
     merge(interval(10_000), toObservable(this.fetchParams))
       .pipe(
         switchMap(() => {
-          const { statuses, page } = this.fetchParams();
-          return this.qbService.getDownloads(statuses, page, this.pageSize);
+          const { statuses, page, verified } = this.fetchParams();
+          return this.qbService.getDownloads(statuses, page, this.pageSize, verified);
         }),
         takeUntilDestroyed(this.#destroyRef)
       )
       .subscribe({
         next: res => {
+          // La dernière page s'est vidée (download vérifié ou supprimé) : on recule.
+          if (res.items.length === 0 && res.pageNumber > 1) {
+            this.currentPage.set(Math.max(1, Math.min(res.totalPages, res.pageNumber - 1)));
+            return;
+          }
           this.pageResult.set(res);
           this.loading.set(false);
           this.error.set(null);
@@ -114,7 +125,7 @@ export class DownloadsComponent {
       });
   }
 
-  setFilterMode(mode: 'active' | 'done'): void {
+  setFilterMode(mode: DownloadFilter): void {
     if (this.filterMode() === mode) return;
     this.filterMode.set(mode);
     this.currentPage.set(1);

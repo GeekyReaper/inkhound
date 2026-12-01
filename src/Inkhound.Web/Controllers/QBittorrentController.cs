@@ -21,6 +21,7 @@ public record ApplySelectionRequest(
     Guid? IssueId, Guid? VolumeId,
     int[] SelectedFileIndices, Dictionary<int, Guid>? FileIssueOverrides);
 public record UpdateDownloadHashRequest(string Hash);
+public record SetDownloadVerifiedRequest(bool Verified);
 
 [ApiController]
 [Route("api/qbittorrent")]
@@ -145,9 +146,11 @@ public class QBittorrentController(InkhoundManager manager) : ControllerBase
 
     // GET /api/qbittorrent/downloads
     // GET /api/qbittorrent/downloads?status=Downloading&status=Paused&page=1&pageSize=20
+    // GET /api/qbittorrent/downloads?status=Done&verified=false  (omis = vérifiés et non vérifiés)
     [HttpGet("downloads")]
     public async Task<IActionResult> GetDownloads(
-        [FromQuery] List<string>? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+        [FromQuery] List<string>? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
+        [FromQuery] bool? verified = null)
     {
         List<DownloadStatus>? statusFilter = status is { Count: > 0 }
             ? status
@@ -157,7 +160,8 @@ public class QBittorrentController(InkhoundManager manager) : ControllerBase
                 .ToList()
             : null;
 
-        var result = await manager.GetDownloadsPageAsync(statusFilter, page, pageSize, maxAgeRating: User.GetMaxAgeRating());
+        var result = await manager.GetDownloadsPageAsync(
+            statusFilter, page, pageSize, maxAgeRating: User.GetMaxAgeRating(), verified: verified);
         return Ok(new DownloadsPageDto(
             result.Items.Select(ToDto), result.PageNumber, result.PageSize,
             result.TotalItems, result.TotalPages, result.HasNext, result.HasPrev));
@@ -204,13 +208,40 @@ public class QBittorrentController(InkhoundManager manager) : ControllerBase
         return success ? Ok(ToDto(item!)) : BadRequest(new { message = error });
     }
 
-    // DELETE /api/qbittorrent/downloads/{id}?removeTorrent=true
+    // PATCH /api/qbittorrent/downloads/{id}/verified — validation manuelle d'un download terminé
+    [HttpPatch("downloads/{id:guid}/verified")]
+    public async Task<IActionResult> SetDownloadVerified(Guid id, [FromBody] SetDownloadVerifiedRequest req)
+    {
+        var (found, error, item) = await manager.SetDownloadVerifiedAsync(id, req.Verified);
+        if (!found) return NotFound(new { message = error });
+        return error is null ? Ok(ToDto(item!)) : Conflict(new { message = error });
+    }
+
+    // DELETE /api/qbittorrent/downloads/{id}?removeTorrent=true&deleteFile=true
+    // deleteFile (défaut false) : supprime aussi le CBZ de l'issue, et ceux des issues partageant le
+    // torrent quand celui-ci est retiré.
     // ban (défaut true) : mémorise le couple (Issue, Torrent) pour que les recherches Prowlarr
     // suivantes le scorent 0 — voir InkhoundManager.DeleteDownloadAsync.
     [HttpDelete("downloads/{id:guid}")]
-    public async Task<IActionResult> DeleteDownload(Guid id, [FromQuery] bool removeTorrent = false, [FromQuery] bool ban = true)
+    public async Task<IActionResult> DeleteDownload(
+        Guid id, [FromQuery] bool removeTorrent = false, [FromQuery] bool ban = true, [FromQuery] bool deleteFile = false)
     {
-        var (success, error, torrentRemoved, deletedCount, banCount) = await manager.DeleteDownloadAsync(id, removeTorrent, ban);
-        return success ? Ok(new { torrentRemoved, deletedCount, banCount }) : NotFound(new { message = error });
+        var result = await manager.DeleteDownloadAsync(id, removeTorrent, ban, deleteFile);
+        if (!result.Found) return NotFound(new { message = result.Error });
+        return result.Error is null
+            ? Ok(new
+            {
+                result.TorrentRemoved, result.DeletedCount, result.BanCount,
+                result.DeletedFileCount, result.FileErrors
+            })
+            : BadRequest(new { message = result.Error });
+    }
+
+    // GET /api/qbittorrent/downloads/{id}/files — fichiers d'issues qu'une suppression peut emporter.
+    [HttpGet("downloads/{id:guid}/files")]
+    public async Task<IActionResult> GetDownloadFiles(Guid id)
+    {
+        var files = await manager.GetDownloadIssueFilesAsync(id);
+        return files is null ? NotFound(new { message = "Download not found." }) : Ok(files);
     }
 }

@@ -22,4 +22,7 @@
   </div>
 }
 
-<app-cover-compare-modal [covers]="covers()" [title]="title()" [(visible)]="modalVisible" />
+<app-cover-compare-modal [covers]="covers()" [title]="title()" [(visible)]="modalVisible"
+                         [hasFooterContent]="hasFooterContent()">
+  <ng-content />
+</app-cover-compare-modal>

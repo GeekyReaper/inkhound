@@ -541,7 +541,7 @@ interface UpdatedData { dataType: string; id: string; updatedAt: string; }
 | `LibraryService` | `libraries` | `loadLibraries()`, `getAll()`, `create()`, `update()`, `delete()`, `sync()`, `refresh()`, `patchVolumesStatus(id, 'PAUSED' \| 'MONITORED')` (boutons « Pause all » / « Resume all » de la page Library, affichés selon `monitoredCount()` / `pausedCount()`) |
 | `VolumeService` | — | `getById()`, `getByLibrary()`, `search()`, `update()`, `rematchFromSource()`, `regenerateComicInfo()`, `patchAgeRating()`, `patchStatus(id, 'MONITORED' \| 'PAUSED')` (bouton Pause/Resume de la page Volume, masqué si `COMPLETED`), `delete(id, deleteFiles?)`, `importFromDirectory()` |
 | `IssueService` | — | `getByVolume()`, `getBySourceVolume()`, `getDownloads(issueId)` (carte « Download » de la page Issue), `getBans(issueId)` / `deleteBan(banId)` (carte « Banned torrents ») |
-| `QBittorrentService` | — | `getDownloads(statuses, page, pageSize)`, `getVolumeDownloads(volumeId)`, `getStalledDownloads(limit)`, `deleteDownload(id, removeTorrent, ban)`, `processDownload()`, `updateDownloadHash()` |
+| `QBittorrentService` | — | `getDownloads(statuses, page, pageSize)`, `getVolumeDownloads(volumeId)`, `getStalledDownloads(limit)`, `deleteDownload(id, removeTorrent, ban, deleteFile)`, `processDownload()`, `updateDownloadHash()`, `setDownloadVerified(id, verified)` |
 | `KavitaService` | `libraries`, `loading` | `loadLibraries()`, `scanLibrary()` |
 | `OptionsService` | — | `getServices()`, `getOptions()`, `updateOptions()` |
 | `SchedulerService` | — | `get()`, `update(req)`, `runNow(key)` — config `/api/scheduler` (planificateur cron, page `/settings/scheduler`) ; `SchedulerTaskKey = 'ProcessDownloads' \| 'RollingRefresh' \| 'AutoSearch' \| 'BedethequeCatalog' \| 'News' \| 'CleanExports'` |
@@ -719,8 +719,8 @@ miniature avec une mention. Navigation ‹ › et flèches clavier quand plusieu
 couverture capturée (`localCoverUrl`) côte à côte, sans recadrage ; un clic les affiche en grand,
 côte à côte, avec leurs dimensions, dans `app-cover-compare-modal` (aussi utilisée par les cartes de
 la page Downloads ; liste construite par `comparedCovers()`, `compared-cover.ts`). N'affiche que ce qui existe. La page élargit la colonne des
-couvertures quand les deux sont présentes (`comparing()`). Dans sa barre de titre, un badge indique
-« Page captured » ou, pour un album `DOWNLOADED` sans capture, « No captured page ».
+couvertures quand les deux sont présentes (`comparing()`). Dans sa barre de titre, un badge
+« No captured page » signale un album `DOWNLOADED` sans capture.
 
 ## Composant réutilisable : DownloadCardComponent
 
@@ -737,14 +737,39 @@ nom du torrent (tronqués, complets en infobulle). Cliquable vers la page de l'i
 Utilisé par les deux sections du Dashboard (« Stalled downloads » et « Downloads in progress »),
 sur le même gabarit que les cartes « Most wanted » pour que la page se lise d'un coup d'œil.
 
+**Album vérifié** (`Issue.verifiedAt` non nul) : sur la page Issue, switch sous les couvertures (date en
+info-bulle) et au pied de la popup de zoom, quand l'album est `DOWNLOADED`, a une couverture
+capturée et un download `Done` (`canVerify`, `PATCH /api/issues/{id}/verified`) ; une validation referme la popup après 800 ms. Sur `app-issue-card` (page Volume), même cadre vert et même pastille que la
+carte download, en lecture seule.
+
+**Download vérifié** (`verifiedAt` non nul) : cadre vert et pastille verte (`cilCheckCircle`) dans
+le coin bas droit de la couverture (`pe-none`, le clic de zoom passe à travers). Sur la carte, le
+libellé du switch est cette même icône (`iconOnly`) ; la popup de zoom y ajoute le texte, le tout
+en vert. Le switch « Verified » est porté par
+`app-download-list` (mode cartes, lignes `Done` seulement) : au pied de la carte et dans la popup de
+zoom (contenu projeté dans `app-cover-compare-modal`, input `hasFooterContent`). Le switch est le
+composant partagé `app-verified-switch` (vert activé comme désactivé ; `iconOnly` sur les cartes,
+`large` dans les popups). Une validation
+réussie, depuis la carte comme depuis la popup, s'affiche aussitôt (`cardItems`) mais n'émet
+`changed` qu'après 800 ms, délai au bout duquel la popup se referme ; une dévalidation ou une erreur la laisse ouverte. La page Downloads filtre en **Active / Review / Verified**
+(`DownloadFilter`, défaut `review` ; les deux derniers = statut `Done` + `?verified=`) ; une
+dernière page vidée par une validation fait reculer d'une page.
+
 Réutilisé aussi par `app-download-list` en `layout="cards"` (page Downloads), avec l'input
 `showIssueTitle`, `fullTorrentName` (nom du torrent en entier) et un contenu projeté au pied de la carte (progression, vitesse/ETA/taille, date,
-actions). La carte entière étant un lien, la barre d'actions fait `stopPropagation()`.
+actions). La carte entière étant un lien, la barre d'actions fait `stopPropagation()` ; une icône
+`cilExternalLink` alignée à droite sur la ligne de la date signale ce lien vers la page de l'album.
 
 Input `zoomable` (activé par la page Downloads, pas par le Dashboard) : le clic sur la couverture
 émet `zoom` au lieu de suivre le lien ; `app-download-list` ouvre alors le comparatif
 `app-cover-compare-modal` (`sourceImage` / `localCoverUrl`, bouton « Go to issue »). `coverUrl`,
 affichée sur la carte, est la couverture locale quand elle existe, sinon l'image de la source.
+
+La modale de suppression liste en mode cartes les fichiers concernés (`getDownloadFiles`) avec une
+case de suppression **cochée par défaut** : celui de l'issue, ou ceux de toutes les issues du torrent
+quand « Also remove the torrent » est cochée. Avertissement si l'un d'eux vient d'un download non
+`Done`. « Delete » attend la liste ; si elle échoue, les fichiers sont conservés. La page Issue
+(tableau) ne propose pas cette case.
 
 ## Rôles (admin / guest)
 

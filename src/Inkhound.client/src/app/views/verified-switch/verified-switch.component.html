@@ -1,0 +1,12 @@
+<div class="form-check form-switch verified-switch mb-0" [class.small]="iconOnly()"
+     [class.verified-switch-lg]="large()">
+  <label class="form-check-label text-success" [class.fw-semibold]="checked()" [for]="inputId()"
+         title="Verified">
+    <svg cIcon name="cilCheckCircle" class="me-1"></svg>
+    <span [class.visually-hidden]="iconOnly()">Verified</span>
+  </label>
+  <input class="form-check-input" type="checkbox" role="switch" [id]="inputId()"
+         [checked]="checked()"
+         [disabled]="disabled()"
+         (change)="toggled.emit($event)" />
+</div>

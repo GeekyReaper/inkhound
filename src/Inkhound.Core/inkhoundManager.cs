@@ -2828,25 +2828,8 @@ public partial class InkhoundManager : BaseServiceManager
         var library = await ctx.Libraries.FindAsync([volume.LibraryId], ct);
         if (library is null) return (false, "Library not found.");
 
-        // Le fichier sur disque peut porter le nom calculé depuis les métadonnées actuelles OU le nom
-        // enregistré à l'import (dérive possible si les métadonnées ont changé sans regen). On sonde
-        // les deux ; un fichier déjà absent n'est pas une erreur.
-        var candidates = new[]
-        {
-            ArchiveService.GetPath(issue, volume, library),
-            Path.Combine(ArchiveService.GetPath(volume, library), issue.CbzFilename)
-        };
-        foreach (var path in candidates.Distinct())
-        {
-            try
-            {
-                if (File.Exists(path)) File.Delete(path);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return (false, $"Could not delete the file: {ex.Message}");
-            }
-        }
+        var fileError = TryDeleteIssueFileFromDisk(issue, volume, library);
+        if (fileError is not null) return (false, fileError);
 
         ClearIssueDownloadState(issue);
         ctx.IssueDownloads.RemoveRange(ctx.IssueDownloads.Where(d => d.IssueId == issueId));
@@ -2858,6 +2841,32 @@ public partial class InkhoundManager : BaseServiceManager
 
         await TriggerKavitaScanAsync(volume.Id);
         return (true, null);
+    }
+
+    // Supprime du disque le CBZ d'une issue (qui doit avoir un CbzFilename). Retourne le message
+    // d'erreur, ou null si le fichier n'est plus là.
+    private static string? TryDeleteIssueFileFromDisk(Issue issue, Volume volume, Library library)
+    {
+        // Le fichier sur disque peut porter le nom calculé depuis les métadonnées actuelles OU le nom
+        // enregistré à l'import (dérive possible si les métadonnées ont changé sans regen). On sonde
+        // les deux ; un fichier déjà absent n'est pas une erreur.
+        var candidates = new[]
+        {
+            ArchiveService.GetPath(issue, volume, library),
+            Path.Combine(ArchiveService.GetPath(volume, library), issue.CbzFilename!)
+        };
+        foreach (var path in candidates.Distinct())
+        {
+            try
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return $"Could not delete the file: {ex.Message}";
+            }
+        }
+        return null;
     }
 
     // Remet une issue à l'état "non téléchargée" : statut MISSING + purge fichier/taille/date +
@@ -3129,6 +3138,7 @@ public partial class InkhoundManager : BaseServiceManager
         issue.FileSizeBytes = (int)archive.Length;
         issue.Status = IssueStatus.DOWNLOADED;
         issue.DownloadedAt = DateTime.UtcNow;
+        await ResetIssueVerificationAsync(ctx, issue.Id);
 
         // Issue servie par un import alors qu'un téléchargement était en cours → on abandonne le suivi
         // de CE couple (issue, download) uniquement : le torrent reste dans qBittorrent avec ses
@@ -3949,7 +3959,7 @@ public partial class InkhoundManager : BaseServiceManager
     // items de la page demandée.
     public async Task<Page<DownloadItemData>> GetDownloadsPageAsync(
         List<DownloadStatus>? statusFilter, int page, int pageSize, CancellationToken ct = default,
-        AgeRating? maxAgeRating = null)
+        AgeRating? maxAgeRating = null, bool? verified = null)
     {
         var ctx = GetDb();
 
@@ -3960,6 +3970,8 @@ public partial class InkhoundManager : BaseServiceManager
                     select d;
         if (statusFilter is { Count: > 0 })
             query = query.Where(d => statusFilter.Contains(d.Status));
+        if (verified is not null)
+            query = query.Where(d => (d.VerifiedAt != null) == verified.Value);
 
         var totalItems = await query.CountAsync(ct);
         var pageItems = await query
@@ -4233,10 +4245,98 @@ public partial class InkhoundManager : BaseServiceManager
 
         download.TorrentHash = trimmedHash;
         download.Status = DownloadStatus.Unknown; // laisse EnrichDownloadsAsync recalculer normalement
+        download.VerifiedAt = null; // le download repart dans le cycle : la validation est caduque
         await ctx.SaveChangesAsync(ct);
 
         var enriched = await EnrichDownloadsAsync(ctx, [download], ct);
         return (true, null, enriched.FirstOrDefault());
+    }
+
+    /// <summary>
+    /// Pose ou retire la validation manuelle d'un download. Seul un download terminé
+    /// (<see cref="DownloadStatus.Done"/>) peut être validé. <c>Item</c> est null si le download
+    /// n'existe pas ou si la demande est refusée.
+    /// </summary>
+    public async Task<(bool Found, string? Error, DownloadItemData? Item)> SetDownloadVerifiedAsync(
+        Guid downloadId, bool verified, CancellationToken ct = default)
+    {
+        var ctx = GetDb();
+        var download = await ctx.IssueDownloads.FindAsync([downloadId], ct);
+        if (download is null) return (false, "Download not found.", null);
+
+        if (verified && download.Status != DownloadStatus.Done)
+            return (true, "Only a completed download can be verified.", null);
+
+        // Une validation déjà posée garde sa date d'origine.
+        download.VerifiedAt = verified ? download.VerifiedAt ?? DateTime.UtcNow : null;
+        await ctx.SaveChangesAsync(ct);
+        OnDataUpdated?.Invoke(UpdatedData.CreateUpdatedData<Issue>(download.IssueId));
+
+        var enriched = await EnrichDownloadsAsync(ctx, [download], ct);
+        return (true, null, enriched.FirstOrDefault());
+    }
+
+    /// <summary>
+    /// Albums validés parmi ceux demandés, avec la date de validation : un album l'est dès qu'un de
+    /// ses downloads terminés est vérifié (les validations sont effacées quand le fichier change,
+    /// voir <see cref="ResetIssueVerificationAsync"/>).
+    /// </summary>
+    public async Task<Dictionary<Guid, DateTime>> GetVerifiedIssueDatesAsync(
+        IReadOnlyCollection<Guid> issueIds, CancellationToken ct = default)
+    {
+        var ctx = GetDb();
+        var rows = await ctx.IssueDownloads
+            .Where(d => issueIds.Contains(d.IssueId)
+                        && d.Status == DownloadStatus.Done && d.VerifiedAt != null)
+            .Select(d => new { d.IssueId, d.VerifiedAt })
+            .ToListAsync(ct);
+        return rows.GroupBy(r => r.IssueId)
+            .ToDictionary(g => g.Key, g => g.Max(r => r.VerifiedAt!.Value));
+    }
+
+    /// <summary>
+    /// Validation d'un album depuis sa page : elle porte sur ses downloads terminés, qui passent tous
+    /// à vérifiés (ils décrivent le même fichier) ; l'invalidation efface toutes ses validations.
+    /// <c>Found</c> = false si l'issue n'existe pas ; <c>Error</c> non nul si la validation est refusée.
+    /// </summary>
+    public async Task<(bool Found, string? Error)> SetIssueVerifiedAsync(
+        Guid issueId, bool verified, CancellationToken ct = default)
+    {
+        var ctx = GetDb();
+        var issue = await ctx.Issues.FindAsync([issueId], ct);
+        if (issue is null) return (false, "Issue not found.");
+
+        if (verified)
+        {
+            var done = await ctx.IssueDownloads
+                .Where(d => d.IssueId == issueId && d.Status == DownloadStatus.Done)
+                .ToListAsync(ct);
+            if (issue.Status != IssueStatus.DOWNLOADED || done.Count == 0)
+                return (true, "Only a downloaded issue with a completed download can be verified.");
+
+            var now = DateTime.UtcNow;
+            foreach (var download in done)
+                download.VerifiedAt ??= now;
+        }
+        else
+        {
+            await ResetIssueVerificationAsync(ctx, issueId);
+        }
+
+        await ctx.SaveChangesAsync(ct);
+        OnDataUpdated?.Invoke(UpdatedData.CreateUpdatedData<Issue>(issueId));
+        return (true, null);
+    }
+
+    // Efface les validations d'une issue — notamment quand son fichier est remplacé : celles posées
+    // sur l'ancien ne valent plus. La sauvegarde est laissée à l'appelant.
+    private static async Task ResetIssueVerificationAsync(DbStorageContext ctx, Guid issueId)
+    {
+        var verified = await ctx.IssueDownloads
+            .Where(d => d.IssueId == issueId && d.VerifiedAt != null)
+            .ToListAsync();
+        foreach (var download in verified)
+            download.VerifiedAt = null;
     }
 
     // Supprime le suivi d'un download, quel que soit son état.
@@ -4248,14 +4348,18 @@ public partial class InkhoundManager : BaseServiceManager
     // aussi pour les jumelles d'un PACK.
     // Chaque Issue impactée redevient MISSING si elle était DOWNLOADING et que plus aucune ligne
     // restante ne la télécharge.
-    // DeletedCount : nombre de lignes IssueDownload effectivement supprimées ; BanCount : nombre de
-    // bans réellement créés (les doublons d'un ban existant ne sont pas recréés).
-    public async Task<(bool Success, string? Error, bool TorrentRemoved, int DeletedCount, int BanCount)> DeleteDownloadAsync(
-        Guid downloadId, bool removeTorrent, bool ban = true, CancellationToken ct = default)
+    // deleteFile : supprime aussi le CBZ des issues dont la ligne est supprimée — celle du download
+    // demandé, plus celles des jumelles quand le torrent a réellement été retiré. Chaque issue
+    // concernée est réinitialisée ; ses autres downloads terminés, qui n'ont plus de fichier, sont
+    // retirés sans ban, ceux en cours sont conservés (l'issue reste DOWNLOADING). Échec sur un
+    // fichier : sans retrait du torrent, rien n'est touché ; torrent déjà retiré, l'issue garde son
+    // fichier et son état, et l'échec est signalé dans FileErrors.
+    public async Task<DeleteDownloadResult> DeleteDownloadAsync(
+        Guid downloadId, bool removeTorrent, bool ban = true, bool deleteFile = false, CancellationToken ct = default)
     {
         var ctx = GetDb();
         var download = await ctx.IssueDownloads.FindAsync([downloadId], ct);
-        if (download is null) return (false, "Download not found.", false, 0, 0);
+        if (download is null) return new DeleteDownloadResult(false, "Download not found.");
 
         var hash = download.TorrentHash;
 
@@ -4272,6 +4376,29 @@ public partial class InkhoundManager : BaseServiceManager
                 torrentRemoved = await qb.DeleteTorrentAsync(hash, deleteFiles: true, ct);
                 if (torrentRemoved)
                     toRemove = await ctx.IssueDownloads.Where(d => d.TorrentHash == hash).ToListAsync(ct);
+            }
+        }
+
+        // Fichiers après le torrent : les jumelles ne sont connues qu'une fois son retrait confirmé.
+        var fileIssues = new List<Issue>();
+        var fileErrors = new List<string>();
+        if (deleteFile)
+        {
+            var targetIds = toRemove.Select(d => d.IssueId).Distinct().ToList();
+            var targets = await ctx.Issues
+                .Where(i => targetIds.Contains(i.Id) && i.CbzFilename != null && i.CbzFilename != "")
+                .ToListAsync(ct);
+            foreach (var target in targets)
+            {
+                var volume = await ctx.Volumes.FindAsync([target.VolumeId], ct);
+                var library = volume is null ? null : await ctx.Libraries.FindAsync([volume.LibraryId], ct);
+                var fileError = volume is null || library is null
+                    ? "Volume or library not found."
+                    : TryDeleteIssueFileFromDisk(target, volume, library);
+
+                if (fileError is null) fileIssues.Add(target);
+                else if (!torrentRemoved) return new DeleteDownloadResult(true, fileError);
+                else fileErrors.Add($"#{target.IssueNumber} {target.CbzFilename} — {fileError}");
             }
         }
 
@@ -4295,8 +4422,71 @@ public partial class InkhoundManager : BaseServiceManager
         var banCount = ban ? await AddTorrentBansAsync(ctx, toRemove, "Download deleted", ct) : 0;
 
         ctx.IssueDownloads.RemoveRange(toRemove);
+
+        foreach (var fileIssue in fileIssues)
+        {
+            var others = await ctx.IssueDownloads
+                .Where(d => d.IssueId == fileIssue.Id && !removedIds.Contains(d.Id))
+                .ToListAsync(ct);
+            ctx.IssueDownloads.RemoveRange(others.Where(d => d.Status == DownloadStatus.Done));
+
+            ClearIssueDownloadState(fileIssue);
+            if (others.Any(d => d.Status != DownloadStatus.Done))
+                fileIssue.Status = IssueStatus.DOWNLOADING;
+        }
+
         await ctx.SaveChangesAsync(ct);
-        return (true, null, torrentRemoved, toRemove.Count, banCount);
+
+        foreach (var fileIssue in fileIssues)
+        {
+            PruneIssueCovers(fileIssue);
+            OnDataUpdated?.Invoke(UpdatedData.CreateUpdatedData<Issue>(fileIssue.Id));
+        }
+        foreach (var volumeId in fileIssues.Select(i => i.VolumeId).Distinct())
+        {
+            await RecalculateVolumeStatisticsAsync(ctx, volumeId, ct);
+            await TriggerKavitaScanAsync(volumeId);
+        }
+
+        return new DeleteDownloadResult(true, null)
+        {
+            TorrentRemoved = torrentRemoved,
+            DeletedCount = toRemove.Count,
+            BanCount = banCount,
+            DeletedFileCount = fileIssues.Count,
+            FileErrors = fileErrors
+        };
+    }
+
+    /// <summary>
+    /// Fichiers d'issues qu'une suppression de ce download peut emporter : celui de son issue et ceux
+    /// des issues partageant son torrent. Alimente la modale de confirmation. Null si le download
+    /// n'existe pas.
+    /// </summary>
+    public async Task<List<DownloadIssueFile>?> GetDownloadIssueFilesAsync(
+        Guid downloadId, CancellationToken ct = default)
+    {
+        var ctx = GetDb();
+        var download = await ctx.IssueDownloads.FindAsync([downloadId], ct);
+        if (download is null) return null;
+
+        var hash = download.TorrentHash;
+        var linked = string.IsNullOrEmpty(hash)
+            ? [download]
+            : await ctx.IssueDownloads.Where(d => d.TorrentHash == hash).ToListAsync(ct);
+
+        var issueIds = linked.Select(d => d.IssueId).Distinct().ToList();
+        var issues = await ctx.Issues
+            .Where(i => issueIds.Contains(i.Id) && i.CbzFilename != null && i.CbzFilename != "")
+            .ToListAsync(ct);
+
+        return issues
+            .OrderBy(i => i.IssueNumber)
+            .Select(i => new DownloadIssueFile(
+                i.Id, i.IssueNumber, i.CbzFilename!,
+                Own: i.Id == download.IssueId,
+                Imported: linked.Any(d => d.IssueId == i.Id && d.Status == DownloadStatus.Done)))
+            .ToList();
     }
 
     // Crée un ban par download supprimé, en ignorant ceux déjà couverts par un ban existant de la
@@ -4540,6 +4730,7 @@ public partial class InkhoundManager : BaseServiceManager
 
                     download.Status = DownloadStatus.Done;
                     download.UpdatedAt = DateTime.UtcNow;
+                    await ResetIssueVerificationAsync(ctx, issue.Id);
 
                     // Persiste d'abord le changement de statut de l'issue : le recalcul du compteur
                     // ci-dessous interroge la base via CountAsync, qui ne verrait pas cette issue si

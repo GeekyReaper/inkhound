@@ -317,6 +317,10 @@ public class DbStorageService : BaseService<DbStorageOption>
         // #0, hors-série…). Vide pour les lignes existantes → repli sur l'appariement par numéro.
         await AddColumnIfMissingAsync(db, "IssueDownloads", "FileName", "TEXT NOT NULL DEFAULT ''");
 
+        // IssueDownloads.VerifiedAt ajouté en décembre 2026 — validation manuelle d'un download
+        // terminé. NULL = non vérifié, y compris pour les lignes existantes.
+        await AddColumnIfMissingAsync(db, "IssueDownloads", "VerifiedAt", "TEXT NULL");
+
         // Champs Bedetheque supplémentaires ajoutés en août 2026 — langue, statut de parution, origine,
         // site web (série) ; EAN, collection, éditeur album, dépôt légal, pages officielles, genre, note
         // communautaire (issue). Toutes nullables (NULL = source ne fournit pas cette info, ex ComicVine).

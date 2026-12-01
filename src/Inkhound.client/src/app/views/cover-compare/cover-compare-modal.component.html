@@ -28,11 +28,14 @@
       </div>
     }
   </c-modal-body>
-  @if (link()) {
+  @if (link() || hasFooterContent()) {
     <c-modal-footer>
-      <button cButton color="primary" (click)="followLink()">
-        <svg cIcon name="cil-info" class="me-1"></svg>{{ linkLabel() }}
-      </button>
+      <ng-content />
+      @if (link()) {
+        <button cButton color="primary" (click)="followLink()">
+          <svg cIcon name="cilExternalLink" class="me-1"></svg>{{ linkLabel() }}
+        </button>
+      }
     </c-modal-footer>
   }
 </c-modal>

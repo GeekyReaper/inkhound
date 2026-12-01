@@ -25,6 +25,7 @@ public class IssueController(InkhoundManager manager) : ControllerBase
         List<VolumeAuthor> Authors,
         VolumeImage? Image,
         string? LocalCoverUrl,
+        DateTime? VerifiedAt,
         string? CbzFilename,
         DateTime? PublishedAt,
         string? Ean,
@@ -48,10 +49,13 @@ public class IssueController(InkhoundManager manager) : ControllerBase
         string? AnalysisFileHash,
         DateTime? AnalyzedAt);
 
-    private static IssueDto ToDto(Issue i)
+    // VerifiedAt n'a de sens que pour un album dont le fichier est là.
+    private static IssueDto ToDto(Issue i, IReadOnlyDictionary<Guid, DateTime> verifiedDates)
         => new(i.Id, i.VolumeId, i.SourceId, i.IssueNumber, i.Category, i.Title, i.Year,
                i.Description, i.Status, i.Authors, i.Image,
                i.LocalCoverPath is { Length: > 0 } cover ? $"/images/{cover}" : null,
+               i.Status == IssueStatus.DOWNLOADED && verifiedDates.TryGetValue(i.Id, out var verifiedAt)
+                   ? verifiedAt : null,
                i.CbzFilename, i.PublishedAt,
                i.Ean, i.Collection, i.Publisher, i.LegalDepositDate,
                i.OfficialPageCount, i.Genre, i.CommunityRating, i.CommunityRatingCount,
@@ -74,7 +78,21 @@ public class IssueController(InkhoundManager manager) : ControllerBase
     public async Task<IActionResult> GetById(Guid issueId)
     {
         var issue = await manager.GetIssueAsync(issueId);
-        return issue is null ? NotFound() : Ok(ToDto(issue));
+        if (issue is null) return NotFound();
+
+        var verifiedDates = await manager.GetVerifiedIssueDatesAsync([issue.Id]);
+        return Ok(ToDto(issue, verifiedDates));
+    }
+
+    public record SetIssueVerifiedRequest(bool Verified);
+
+    // PATCH /api/issues/{issueId}/verified — validation de l'album (ses downloads terminés).
+    [HttpPatch("/api/issues/{issueId:guid}/verified")]
+    public async Task<IActionResult> SetVerified(Guid issueId, [FromBody] SetIssueVerifiedRequest req)
+    {
+        var (found, error) = await manager.SetIssueVerifiedAsync(issueId, req.Verified);
+        if (!found) return NotFound(new { message = error });
+        return error is null ? await GetById(issueId) : Conflict(new { message = error });
     }
 
     // GET /api/issues/source?source=comicvine&sourceVolumeId=XXX&page=1&pageSize=10
@@ -176,7 +194,8 @@ public class IssueController(InkhoundManager manager) : ControllerBase
             if (volume is null) return NotFound();
 
             var issues = await manager.GetIssuesByVolumeAsync(volumeId);
-            return Ok(issues.Select(ToDto));
+            var verifiedDates = await manager.GetVerifiedIssueDatesAsync([.. issues.Select(i => i.Id)]);
+            return Ok(issues.Select(i => ToDto(i, verifiedDates)));
         }
         catch (InvalidOperationException ex) { return StatusCode(503, new { message = ex.Message }); }
     }

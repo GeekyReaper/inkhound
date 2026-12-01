@@ -1,4 +1,5 @@
-<c-card class="h-100" [style.cursor]="link() ? 'pointer' : null" [routerLink]="link()">
+<c-card class="h-100" [class.border-success]="verified()" [class.border-3]="verified()"
+        [style.cursor]="link() ? 'pointer' : null" [routerLink]="link()">
   <div class="position-relative rounded-top overflow-hidden" style="aspect-ratio: 2/3;">
     @if (cover(); as imgUrl) {
       <img [src]="imgUrl" [alt]="title()" loading="lazy"
@@ -20,6 +21,14 @@
     }
     <c-badge [color]="badgeColor()" class="position-absolute top-0 end-0 m-1"
              style="font-size: 0.65rem;">{{ item().status }}</c-badge>
+
+    @if (verified()) {
+      <!-- pe-none : la pastille ne bloque pas le clic de zoom sur la couverture -->
+      <span class="position-absolute bottom-0 end-0 m-1 bg-success text-white rounded-circle shadow
+                   d-flex p-1 pe-none" role="img" aria-label="Verified">
+        <svg cIcon name="cilCheckCircle" size="lg"></svg>
+      </span>
+    }
   </div>
 
   <c-card-body class="p-2">

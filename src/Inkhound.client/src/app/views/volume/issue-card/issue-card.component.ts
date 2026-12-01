@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { CardBodyComponent, CardComponent, CardFooterComponent } from '@coreui/angular';
+import { IconDirective } from '@coreui/icons-angular';
 import { Issue, IssueStatus } from '../../../core/services/issue.service';
 import { DownloadStatus } from '../../../core/services/qbittorrent.service';
 
@@ -9,7 +10,7 @@ import { DownloadStatus } from '../../../core/services/qbittorrent.service';
 @Component({
   selector: 'app-issue-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CardComponent, CardBodyComponent, CardFooterComponent],
+  imports: [CardComponent, CardBodyComponent, CardFooterComponent, IconDirective],
   templateUrl: './issue-card.component.html'
 })
 export class IssueCardComponent {

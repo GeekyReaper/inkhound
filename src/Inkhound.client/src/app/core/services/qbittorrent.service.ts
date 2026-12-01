@@ -10,6 +10,24 @@ export interface QBittorrentCategory {
 export type DownloadStatus =
   'Downloading' | 'Stalled' | 'Paused' | 'Finished' | 'Syncing' | 'Done' | 'Error' | 'Unknown' | 'NotFound';
 
+export interface DownloadIssueFile {
+  issueId: string;
+  issueNumber: number;
+  fileName: string;
+  /** Issue du download demandé ; sinon issue partageant son torrent. */
+  own: boolean;
+  /** Le download de cette issue est terminé. */
+  imported: boolean;
+}
+
+export interface DeleteDownloadResult {
+  torrentRemoved: boolean;
+  deletedCount: number;
+  banCount: number;
+  deletedFileCount: number;
+  fileErrors: string[];
+}
+
 export interface DownloadItem {
   id: string;
   issueId: string;
@@ -23,6 +41,8 @@ export interface DownloadItem {
   status: DownloadStatus;
   addedAt: string;
   updatedAt: string | null;
+  /** Validation manuelle d'un download terminé (null = pas encore vérifié). */
+  verifiedAt: string | null;
   issueNumber: number | null;
   issueTitle: string | null;
   volumeTitle: string | null;
@@ -131,10 +151,17 @@ export class QBittorrentService {
   }
 
   // statuses vide/omis = pas de filtre côté backend (tous les statuts).
-  getDownloads(statuses?: DownloadStatus[], page = 1, pageSize = 20) {
+  // verified omis = vérifiés et non vérifiés.
+  getDownloads(statuses?: DownloadStatus[], page = 1, pageSize = 20, verified?: boolean) {
     let params = new HttpParams().set('page', page).set('pageSize', pageSize);
     for (const s of statuses ?? []) params = params.append('status', s);
+    if (verified !== undefined) params = params.set('verified', verified);
     return this.http.get<DownloadsPageResult>('/api/qbittorrent/downloads', { params });
+  }
+
+  // Validation manuelle d'un download terminé (409 s'il ne l'est pas).
+  setDownloadVerified(id: string, verified: boolean) {
+    return this.http.patch<DownloadItem>(`/api/qbittorrent/downloads/${id}/verified`, { verified });
   }
 
   processDownloads() {
@@ -173,9 +200,14 @@ export class QBittorrentService {
   // torrentRemoved = le torrent a effectivement été retiré de QBittorrent.
   // ban : mémorise le couple (issue, torrent) pour que les recherches Prowlarr suivantes le scorent 0
   // (banCount = bans réellement créés, doublons exclus) — levable depuis la page de l'issue.
-  deleteDownload(id: string, removeTorrent: boolean, ban = true) {
-    return this.http.delete<{ torrentRemoved: boolean; deletedCount: number; banCount: number }>(`/api/qbittorrent/downloads/${id}`, {
-      params: new HttpParams().set('removeTorrent', removeTorrent).set('ban', ban)
+  /** Fichiers d'issues qu'une suppression de ce download peut emporter. */
+  getDownloadFiles(id: string) {
+    return this.http.get<DownloadIssueFile[]>(`/api/qbittorrent/downloads/${id}/files`);
+  }
+
+  deleteDownload(id: string, removeTorrent: boolean, ban = true, deleteFile = false) {
+    return this.http.delete<DeleteDownloadResult>(`/api/qbittorrent/downloads/${id}`, {
+      params: new HttpParams().set('removeTorrent', removeTorrent).set('ban', ban).set('deleteFile', deleteFile)
     });
   }
 }

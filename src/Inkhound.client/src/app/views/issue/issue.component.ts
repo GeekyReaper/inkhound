@@ -1,7 +1,7 @@
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { filter, finalize, interval, merge, switchMap } from 'rxjs';
+import { filter, finalize, interval, merge, Subscription, switchMap, timer } from 'rxjs';
 import { DatePipe, NgTemplateOutlet, SlicePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
@@ -23,8 +23,12 @@ import { ExportPanelComponent } from '../export-panel/export-panel.component';
 import { ProwlarrSearchComponent } from '../prowlarr-search/prowlarr-search.component';
 import { SelectPathComponent } from '../select-path/select-path.component';
 import { CoverCompareComponent } from '../cover-compare/cover-compare.component';
+import { VerifiedSwitchComponent } from '../verified-switch/verified-switch.component';
 import { UpdatedData } from '../../core/models/hub.models';
 import { SmartDatePipe } from '../../core/pipes/smart-date.pipe';
+
+// Délai avant de refermer la popup de zoom après une validation.
+const VERIFIED_DELAY_MS = 800;
 
 @Component({
   selector: 'app-issue',
@@ -42,7 +46,8 @@ import { SmartDatePipe } from '../../core/pipes/smart-date.pipe';
     ProwlarrSearchComponent,
     SelectPathComponent,
     DownloadListComponent,
-    CoverCompareComponent
+    CoverCompareComponent,
+    VerifiedSwitchComponent
   ]
 })
 export class IssueComponent {
@@ -87,6 +92,19 @@ export class IssueComponent {
   downloads = signal<DownloadItem[]>([]);
   // Bumper ce signal force un refetch immédiat, sans attendre le poll 10 s.
   private downloadsTick = signal(0);
+
+  // --- Validation manuelle de l'album ---
+  // La validation se fait sur pièce : album téléchargé, couverture capturée sur son fichier et
+  // download terminé.
+  readonly canVerify = computed(() => {
+    const issue = this.issue();
+    return issue?.status === 'DOWNLOADED' && !!issue.localCoverUrl
+      && this.downloads().some(d => d.status === 'Done');
+  });
+  verifying   = signal(false);
+  verifyError = signal<string | null>(null);
+  private readonly coverCompare = viewChild(CoverCompareComponent);
+  private pendingZoomClose?: Subscription;
 
   // --- Torrents bannis pour cette issue ---
   bans          = signal<IssueBan[]>([]);
@@ -181,6 +199,39 @@ export class IssueComponent {
 
   reloadDownloads(): void {
     this.downloadsTick.update(t => t + 1);
+  }
+
+  // --- Validation ---
+
+  setVerified(event: Event): void {
+    const toggle = event.target as HTMLInputElement;
+    const verified = toggle.checked;
+    if (this.verifying()) return;
+
+    // Un nouveau clic pendant le délai annule la fermeture programmée de la popup.
+    this.pendingZoomClose?.unsubscribe();
+    this.verifying.set(true);
+    this.verifyError.set(null);
+    this.issueService.setVerified(this.issueId, verified)
+      .pipe(takeUntilDestroyed(this.#destroyRef), finalize(() => this.verifying.set(false)))
+      .subscribe({
+        next: updated => {
+          this.issue.set(updated);
+          this.reloadDownloads();
+          // Comme sur la page Downloads : une validation referme la popup de zoom, après le temps
+          // de voir le switch passer au vert.
+          if (verified && this.coverCompare()?.modalVisible()) {
+            this.pendingZoomClose = timer(VERIFIED_DELAY_MS)
+              .pipe(takeUntilDestroyed(this.#destroyRef))
+              .subscribe(() => this.coverCompare()?.close());
+          }
+        },
+        error: err => {
+          // Le navigateur a déjà basculé le switch : on revient à l'état réel.
+          toggle.checked = !verified;
+          this.verifyError.set(err?.error?.message ?? 'Failed to update the issue.');
+        }
+      });
   }
 
   // --- Torrents bannis ---

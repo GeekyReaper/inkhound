@@ -35,9 +35,13 @@
                [checked]="filterMode() === 'active'" (change)="setFilterMode('active')" />
         <label class="btn btn-outline-secondary btn-sm" for="status-active">Active</label>
 
-        <input type="radio" class="btn-check" name="statusFilter" id="status-done" autocomplete="off"
-               [checked]="filterMode() === 'done'" (change)="setFilterMode('done')" />
-        <label class="btn btn-outline-secondary btn-sm" for="status-done">Done</label>
+        <input type="radio" class="btn-check" name="statusFilter" id="status-review" autocomplete="off"
+               [checked]="filterMode() === 'review'" (change)="setFilterMode('review')" />
+        <label class="btn btn-outline-secondary btn-sm" for="status-review">Review</label>
+
+        <input type="radio" class="btn-check" name="statusFilter" id="status-verified" autocomplete="off"
+               [checked]="filterMode() === 'verified'" (change)="setFilterMode('verified')" />
+        <label class="btn btn-outline-secondary btn-sm" for="status-verified">Verified</label>
       </div>
     </c-col>
   </c-row>

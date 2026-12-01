@@ -9,7 +9,8 @@ import { ComparedCover } from './compared-cover';
 
 // Couvertures en grand, côte à côte, avec leurs dimensions réelles. Partagée par la page Issue
 // (app-cover-compare) et les cartes de la page Downloads. `link` (optionnel) ajoute un bouton de
-// navigation : la modale est fermée avant de naviguer.
+// navigation : la modale est fermée avant de naviguer. Le contenu projeté s'ajoute au pied de la
+// modale (switch « Verified » de la page Downloads).
 @Component({
   selector: 'app-cover-compare-modal',
   standalone: true,
@@ -26,6 +27,8 @@ export class CoverCompareModalComponent {
   readonly visible   = model(false);
   readonly link      = input<unknown[] | null>(null);
   readonly linkLabel = input('Details');
+  /** Affiche le pied de modale pour le contenu projeté, même sans `link`. */
+  readonly hasFooterContent = input(false);
 
   private readonly router = inject(Router);
 

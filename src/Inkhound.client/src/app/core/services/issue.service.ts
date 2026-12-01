@@ -47,6 +47,8 @@ export interface Issue {
   image:       VolumeImage | null;
   /** Première page capturée sur le fichier ; null tant qu'aucune capture. */
   localCoverUrl: string | null;
+  /** Validation d'un download de l'album téléchargé ; null tant qu'il n'est pas vérifié. */
+  verifiedAt: string | null;
   cbzFilename: string | null;
   publishedAt: string | null;
   ean:                    string | null;
@@ -125,6 +127,11 @@ export class IssueService {
 
   // Téléchargements de cette issue (carte « Download » de sa page détail) — statut enrichi côté
   // serveur, donc à jour.
+  /** Valide (ou invalide) l'album ; retourne l'issue à jour. */
+  setVerified(issueId: string, verified: boolean) {
+    return this.http.patch<Issue>(`/api/issues/${issueId}/verified`, { verified });
+  }
+
   getDownloads(issueId: string) {
     return this.http.get<DownloadItem[]>(`/api/issues/${issueId}/downloads`);
   }

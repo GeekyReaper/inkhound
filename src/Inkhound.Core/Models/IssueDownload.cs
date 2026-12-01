@@ -18,4 +18,7 @@ public class IssueDownload
     public DownloadStatus Status { get; set; } = DownloadStatus.Unknown;
     public DateTime AddedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    // Date à laquelle l'utilisateur a validé le résultat d'un download terminé (null = pas encore
+    // vérifié). Pur marqueur de suivi : n'a aucun effet sur le statut ni sur l'issue.
+    public DateTime? VerifiedAt { get; set; }
 }

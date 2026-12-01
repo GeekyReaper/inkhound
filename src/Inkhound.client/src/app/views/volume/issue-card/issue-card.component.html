@@ -1,4 +1,5 @@
-<c-card class="h-100" style="cursor: pointer;" (click)="select.emit()">
+<c-card class="h-100" [class.border-success]="issue().verifiedAt" [class.border-3]="issue().verifiedAt"
+        style="cursor: pointer;" (click)="select.emit()">
   <div class="position-relative rounded-top overflow-hidden" style="aspect-ratio: 2/3;">
     @if (issue().image?.smallUrl ?? issue().image?.thumbUrl; as imgUrl) {
       <img
@@ -12,6 +13,12 @@
     }
     <span class="position-absolute top-0 start-0 m-1 badge bg-dark bg-opacity-75"
           style="font-size: 0.65rem;">#{{ issue().issueNumber }}</span>
+    @if (issue().verifiedAt) {
+      <span class="position-absolute bottom-0 end-0 m-1 bg-success text-white rounded-circle shadow d-flex p-1"
+            role="img" aria-label="Verified" title="Verified">
+        <svg cIcon name="cilCheckCircle" size="lg"></svg>
+      </span>
+    }
   </div>
   <c-card-body class="p-2">
     <div class="small fw-semibold lh-sm mb-1">

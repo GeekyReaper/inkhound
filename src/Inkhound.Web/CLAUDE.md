@@ -153,12 +153,15 @@ Ne pas suggérer de migrer vers `app.MapGet(...)` ou `IEndpointRouteBuilder`.
 | GET | `/api/bedetheque/catalog` | admin | État du catalogue local Bedetheque : `loaded`, `totalSeries`, `oldestFetchUtc`/`newestFetchUtc`, `refreshRunning`, `letters[27]` (`letter`, `count`, `fetchedAtUtc`) |
 | POST | `/api/bedetheque/catalog/refresh` | admin | Lance le job de refresh → `202 { jobId }`. Body `{ letterCount?, letters? }` (`letters` prioritaire, sinon rotation des `letterCount` plus anciennes, sinon les 27). `409` si un refresh est déjà en cours. |
 | GET | `/api/qbittorrent/downloads` | admin | Liste paginée des downloads (`?status=` répétable, `page`, `pageSize`). ⚠️ Le statut de chaque ligne est **réévalué depuis qBittorrent et persisté** à chaque lecture — c'est le seul endroit où `IssueDownload.Status` est rafraîchi |
+| PATCH | `/api/qbittorrent/downloads/{id}/verified` | auth | Validation manuelle `{ verified }` → ligne à jour ; 404 download inconnu, 409 s'il n'est pas `Done`. La liste accepte `?verified=true\|false` (omis = tous) et chaque ligne expose `VerifiedAt` |
 | GET | `/api/qbittorrent/downloads/stalled` | admin | Downloads bloqués (`?limit=`, défaut 5) — enrichis **puis** filtrés sur `Stalled` (section d'alerte du Dashboard) |
 | GET | `/api/issues/{id}/downloads` | admin | Downloads d'une issue (carte de sa page détail) |
 | GET | `/api/volumes/{id}/downloads` | admin | Downloads de toutes les issues d'un volume, en un appel (badges de la liste des issues) |
 | GET | `/api/issues/{id}/bans` | admin | Torrents bannis pour cette issue (carte « Banned torrents » de la page Issue) |
 | DELETE | `/api/issues/bans/{banId}` | admin | Lève un ban (204, 404 si inconnu) — le torrent est de nouveau scoré normalement |
-| DELETE | `/api/qbittorrent/downloads/{id}` | admin | Supprime un download. `?removeTorrent=` (défaut false) retire aussi le torrent de qBittorrent ; `?ban=` (**défaut true**) mémorise le couple (issue, torrent) dans `IssueTorrentBans`. Réponse `{ torrentRemoved, deletedCount, banCount }` |
+| DELETE | `/api/qbittorrent/downloads/{id}` | admin | Supprime un download. `?removeTorrent=` (défaut false) retire aussi le torrent de qBittorrent ; `?ban=` (**défaut true**) mémorise le couple (issue, torrent) dans `IssueTorrentBans` ; `?deleteFile=` (défaut false) supprime le CBZ de l'issue, et ceux des issues du même torrent s'il est retiré (400 si impossible sans retrait du torrent ; sinon `fileErrors`). Réponse `{ torrentRemoved, deletedCount, banCount, deletedFileCount, fileErrors }` |
+| PATCH | `/api/issues/{issueId}/verified` | auth | Validation de l'album `{ verified }` → `IssueDto` ; 404 issue inconnue, 409 sans fichier ou sans download `Done` |
+| GET | `/api/qbittorrent/downloads/{id}/files` | auth | Fichiers d'issues qu'une suppression peut emporter (issue du download et issues du même torrent) |
 | GET | `/api/chatbot/status` | admin | État d'exécution du module Chatbot (connexion Matrix, compteurs, usage du modèle vision). Tout est en mémoire — les compteurs repartent de zéro à chaque redémarrage |
 | POST | `/api/chatbot/start`, `/api/chatbot/stop` | admin | Démarre/arrête la boucle de synchronisation, effet immédiat. Ne modifie **pas** l'option `StartAtStartup`, qui ne pilote que le lancement automatique au démarrage de l'application. La configuration passe par `/api/options` comme pour tout module |
 | GET | `/api/jobs/{id}` | auth | Statut courant d'un job (filet de rattrapage HTTP, voir section Jobs) |
@@ -202,7 +205,8 @@ avant le recalc de stats : vérifie présence disque + fraîcheur d'analyse CBZ 
 Les deux requêtes portent aussi `CaptureFirstPage` (défaut `false`) et `CaptureFirstPageMissingOnly`
 (défaut `true`) : première page de chaque CBZ enregistrée comme couverture locale. `DownloadItemDto`
 expose `CoverUrl` (couverture locale `/images/covers/…`, sinon image de la source), ainsi que
-`SourceImage` et `LocalCoverUrl` séparés pour le comparatif. `IssueDto.LocalCoverUrl` alimente la comparaison source / fichier de la page Issue.
+`SourceImage` et `LocalCoverUrl` séparés pour le comparatif. `IssueDto.LocalCoverUrl` alimente la comparaison source / fichier de la page Issue ;
+`IssueDto.VerifiedAt` (nul hors statut `DOWNLOADED`) l'indication « Verified » des pages Issue et Volume.
 
 Hors job : `PATCH /api/volumes/{id}/status { status: "MONITORED" | "PAUSED" }` (bouton Pause /
 Resume de la page Volume) → `200 VolumeDto`, `400` valeur hors MONITORED/PAUSED, `404`, `409` si le

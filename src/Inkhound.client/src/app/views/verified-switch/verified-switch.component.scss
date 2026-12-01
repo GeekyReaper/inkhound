@@ -1,0 +1,43 @@
+// Switch « Verified » : vert dans les deux états, halo de focus compris — contour et pastille
+// verts quand il est désactivé, fond vert une fois activé (par défaut : gris et primaire du thème).
+// Libellé à gauche, switch à droite : on neutralise le retrait et le flottement Bootstrap, prévus
+// pour un switch placé à gauche.
+.verified-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-left: 0;
+
+  .form-check-input {
+    float: none;
+    flex-shrink: 0;
+    margin: 0;
+  }
+}
+
+.verified-switch .form-check-input {
+  border-color: var(--cui-success);
+
+  // Une variable CSS n'est pas utilisable dans un data URL : couleur `success` du thème en dur.
+  &:not(:checked) {
+    --cui-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%231b9e3e'/%3e%3c/svg%3e");
+  }
+
+  &:checked {
+    background-color: var(--cui-success);
+  }
+
+  &:focus {
+    box-shadow: 0 0 0 0.25rem rgba(var(--cui-success-rgb), 0.25);
+  }
+}
+
+// Popup de zoom : switch plus grand que sur les cartes.
+.verified-switch.verified-switch-lg {
+  gap: 0.75rem;
+
+  .form-check-input {
+    width: 3.75rem;
+    height: 2rem;
+  }
+}
