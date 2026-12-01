@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, Subscription, timer } from 'rxjs';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
@@ -11,10 +11,12 @@ import {
   ColComponent, RowComponent, SpinnerComponent, TableDirective
 } from '@coreui/angular';
 import { IconDirective } from '@coreui/icons-angular';
-import { DownloadIssueFile, DownloadItem, QBittorrentService } from '../../core/services/qbittorrent.service';
+import { DownloadItem, QBittorrentService } from '../../core/services/qbittorrent.service';
 import {
-  canProcess, downloadStatusColor, formatAdded, formatEta, formatSize, formatSpeed
+  canProcess, downloadIssueLink, downloadStatusColor, downloadTitle, formatAdded, formatEta, formatSize, formatSpeed
 } from '../../core/util/download-format';
+import { DownloadDeleteModalComponent } from '../download-delete-modal/download-delete-modal.component';
+import { DownloadDeletion } from '../download-delete-modal/download-deletion';
 import { DownloadCardComponent } from '../download-card/download-card.component';
 import { comparedCovers } from '../cover-compare/compared-cover';
 import { CoverCompareModalComponent } from '../cover-compare/cover-compare-modal.component';
@@ -38,7 +40,7 @@ const VERIFIED_DELAY_MS = 800;
     ModalComponent, ModalHeaderComponent, ModalBodyComponent, ModalFooterComponent,
     ModalTitleDirective, ButtonCloseDirective, FormControlDirective, FormLabelDirective,
     NgTemplateOutlet, RowComponent, ColComponent, DownloadCardComponent, CoverCompareModalComponent,
-    VerifiedSwitchComponent
+    VerifiedSwitchComponent, DownloadDeleteModalComponent
   ],
   templateUrl: './download-list.component.html',
   styleUrl: './download-list.component.scss'
@@ -80,28 +82,9 @@ export class DownloadListComponent {
   editSaving       = signal(false);
   editError        = signal<string | null>(null);
 
-  // --- Modale de confirmation de suppression (toute ligne, tout état) ---
-  deleteModalVisible  = signal(false);
-  deleteTarget        = signal<DownloadItem | null>(null);
-  deleteRemoveTorrent = signal(true);
-  // Bannit le couple (issue, torrent) : les recherches Prowlarr suivantes le scoreront 0.
-  deleteBan           = signal(true);
-  // Supprime aussi les CBZ — proposé sur la page Downloads (mode cartes) seulement.
-  deleteIssueFile     = signal(true);
-  // Fichiers concernés (issue du download et issues du même torrent), chargés à l'ouverture.
-  private readonly linkedFiles = signal<DownloadIssueFile[]>([]);
-  loadingFiles        = signal(false);
-  filesError          = signal<string | null>(null);
-  private filesRequest?: Subscription;
-  // Retirer le torrent supprime aussi les downloads jumeaux : leurs fichiers suivent alors.
-  readonly filesToDelete = computed(() => {
-    const files = this.linkedFiles();
-    return this.deleteRemoveTorrent() ? files : files.filter(f => f.own);
-  });
-  readonly hasNotImportedFile = computed(() => this.filesToDelete().some(f => !f.imported));
-  deleting            = signal(false);
-  deleteError         = signal<string | null>(null);
+  // Compte rendu de la dernière suppression (popup app-download-delete-modal).
   deleteNotice        = signal<string | null>(null);
+  private readonly deleteModal = viewChild.required(DownloadDeleteModalComponent);
 
   // Helpers de formatage partagés (core/util/download-format.ts).
   readonly statusBadgeColor = downloadStatusColor;
@@ -122,17 +105,12 @@ export class DownloadListComponent {
 
   readonly zoomTitle = computed(() => {
     const item = this.zoomedItem();
-    if (!item) return '';
-    const title = item.volumeTitle ?? item.torrentTitle;
-    const reference = item.issueNumber !== null ? `${title} #${item.issueNumber}` : title;
-    return item.issueTitle ? `${reference} ${item.issueTitle}` : reference;
+    return item ? downloadTitle(item) : '';
   });
 
-  readonly zoomLink = computed<unknown[] | null>(() => {
+  readonly zoomLink = computed(() => {
     const item = this.zoomedItem();
-    return item?.libraryId && item.volumeId
-      ? ['/library', item.libraryId, 'volume', item.volumeId, 'issue', item.issueId]
-      : null;
+    return item ? downloadIssueLink(item) : null;
   });
 
   processOne(item: DownloadItem): void {
@@ -238,73 +216,16 @@ export class DownloadListComponent {
       });
   }
 
-  // --- Modale de confirmation de suppression ---
+  // --- Suppression ---
 
   requestDelete(item: DownloadItem): void {
-    this.deleteTarget.set(item);
-    this.deleteRemoveTorrent.set(true);
-    this.deleteBan.set(true);
-    this.deleteIssueFile.set(true);
-    this.deleteError.set(null);
     this.deleteNotice.set(null);
-    this.loadLinkedFiles(item);
-    this.deleteModalVisible.set(true);
+    this.deleteModal().open(item);
   }
 
-  private loadLinkedFiles(item: DownloadItem): void {
-    this.filesRequest?.unsubscribe();
-    this.linkedFiles.set([]);
-    this.filesError.set(null);
-    this.loadingFiles.set(false);
-    if (this.layout() !== 'cards') return;
-
-    this.loadingFiles.set(true);
-    this.filesRequest = this.qbService.getDownloadFiles(item.id)
-      .pipe(takeUntilDestroyed(this.#destroyRef), finalize(() => this.loadingFiles.set(false)))
-      .subscribe({
-        next:  files => this.linkedFiles.set(files),
-        // Sans la liste, aucun fichier n'est supprimé : on ne détruit pas ce qu'on n'a pas montré.
-        error: () => this.filesError.set('Could not list the issue files — they will be kept.')
-      });
-  }
-
-  onDeleteModalVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDeleteModal();
-  }
-
-  closeDeleteModal(): void {
-    this.deleteModalVisible.set(false);
-    this.deleteTarget.set(null);
-    this.deleteError.set(null);
-  }
-
-  confirmDelete(): void {
-    const item = this.deleteTarget();
-    if (!item || this.deleting() || this.loadingFiles()) return;
-
-    const removeTorrent = this.deleteRemoveTorrent();
-    const ban = this.deleteBan();
-    const deleteFile = this.filesToDelete().length > 0 && this.deleteIssueFile();
-    this.deleting.set(true);
-    this.deleteError.set(null);
-    this.qbService.deleteDownload(item.id, removeTorrent, ban, deleteFile)
-      .pipe(takeUntilDestroyed(this.#destroyRef), finalize(() => this.deleting.set(false)))
-      .subscribe({
-        next: res => {
-          const notices: string[] = [];
-          if (removeTorrent && !res.torrentRemoved) {
-            notices.push('Tracking removed. The torrent could not be removed from qBittorrent (service unavailable) — only this download was deleted.');
-          } else if (res.torrentRemoved && res.deletedCount > 1) {
-            notices.push(`Torrent removed from qBittorrent — ${res.deletedCount} downloads that shared it were deleted.`);
-          }
-          if (res.deletedFileCount > 1) notices.push(`${res.deletedFileCount} issue files deleted.`);
-          if (res.fileErrors.length > 0) notices.push(`Files kept: ${res.fileErrors.join(' ; ')}`);
-          if (notices.length > 0) this.deleteNotice.set(notices.join(' '));
-          this.closeDeleteModal();
-          this.changed.emit();
-        },
-        error: err => this.deleteError.set(err?.error?.message ?? 'Failed to delete download.')
-      });
+  onDeleted(deletion: DownloadDeletion): void {
+    this.deleteNotice.set(deletion.notice);
+    this.changed.emit();
   }
 
   dismissNotice(): void {

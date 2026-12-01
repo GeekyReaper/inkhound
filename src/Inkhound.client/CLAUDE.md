@@ -765,6 +765,15 @@ Input `zoomable` (activé par la page Downloads, pas par le Dashboard) : le clic
 `app-cover-compare-modal` (`sourceImage` / `localCoverUrl`, bouton « Go to issue »). `coverUrl`,
 affichée sur la carte, est la couverture locale quand elle existe, sinon l'image de la source.
 
+**Quick Review** (bouton de la page Downloads, filtre Review) : `app-download-quick-review` passe un
+à un les downloads `Done` non vérifiés (file chargée à l'ouverture, 500 au plus, rechargée quand
+elle est vidée). Réutilise `app-cover-compare-modal` (en `static`) avec Previous / Next, Delete et
+Verify ; une validation reste affichée 800 ms puis passe au suivant, comme une suppression. La
+fermeture recharge la liste de la page.
+
+La popup de suppression est le composant `app-download-delete-modal` (`open(item)`, sortie
+`deleted` avec le compte rendu), partagé par `app-download-list` et la Quick Review.
+
 La modale de suppression liste en mode cartes les fichiers concernés (`getDownloadFiles`) avec une
 case de suppression **cochée par défaut** : celui de l'issue, ou ceux de toutes les issues du torrent
 quand « Also remove the torrent » est cochée. Avertissement si l'un d'eux vient d'un download non

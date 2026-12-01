@@ -16,6 +16,7 @@ import { HubService } from '../../core/services/hub.service';
 import { JobContext } from '../../core/models/hub.models';
 import { JobConsoleModalComponent } from '../job-console-modal/job-console-modal.component';
 import { DownloadListComponent } from '../download-list/download-list.component';
+import { DownloadQuickReviewComponent } from '../download-quick-review/download-quick-review.component';
 
 type DownloadFilter = 'active' | 'review' | 'verified';
 
@@ -29,7 +30,7 @@ type DownloadFilter = 'active' | 'review' | 'verified';
     ProgressComponent, ProgressBarComponent,
     PaginationComponent, PageItemComponent, PageLinkDirective,
     DecimalPipe, IconDirective,
-    JobConsoleModalComponent, DownloadListComponent
+    JobConsoleModalComponent, DownloadListComponent, DownloadQuickReviewComponent
   ],
   templateUrl: './downloads.component.html'
 })

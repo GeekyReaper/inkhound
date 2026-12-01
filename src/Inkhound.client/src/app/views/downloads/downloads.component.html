@@ -29,7 +29,13 @@
 
   <!-- Filtre statut — radio toggle buttons (Bootstrap .btn-check, cf. CoreUI Checks & Radios) -->
   <c-row class="mb-4">
-    <c-col class="d-flex justify-content-end">
+    <c-col class="d-flex flex-wrap justify-content-end align-items-center gap-2">
+      @if (filterMode() === 'review' && items().length > 0) {
+        <button cButton color="success" size="sm" class="me-auto" (click)="quickReview.open()">
+          <svg cIcon name="cilMediaPlay" size="sm" class="me-1"></svg>
+          Quick Review
+        </button>
+      }
       <div class="btn-group" role="group" aria-label="Status filter">
         <input type="radio" class="btn-check" name="statusFilter" id="status-active" autocomplete="off"
                [checked]="filterMode() === 'active'" (change)="setFilterMode('active')" />
@@ -114,5 +120,8 @@
   }
 
 </c-container>
+
+<!-- Hors des blocs conditionnels : la liste peut se vider pendant la revue -->
+<app-download-quick-review #quickReview (closed)="reload()" />
 
 <app-job-console-modal [job]="selectedJob()" [(visible)]="consoleVisible" />

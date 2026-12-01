@@ -27,6 +27,10 @@ export class CoverCompareModalComponent {
   readonly visible   = model(false);
   readonly link      = input<unknown[] | null>(null);
   readonly linkLabel = input('Details');
+  /** `static` : ni le clic extérieur ni Échap ne ferment la popup. */
+  readonly backdrop  = input<true | 'static'>(true);
+  /** Texte affiché quand il n'y a aucune image. */
+  readonly emptyMessage = input('No cover');
   /** Affiche le pied de modale pour le contenu projeté, même sans `link`. */
   readonly hasFooterContent = input(false);
 

@@ -1,0 +1,48 @@
+<app-cover-compare-modal
+  [visible]="visible()"
+  (visibleChange)="onVisibleChange($event)"
+  backdrop="static"
+  [covers]="covers()"
+  [title]="title()"
+  [emptyMessage]="emptyMessage()"
+  [link]="link()"
+  linkLabel="Go to issue"
+  [hasFooterContent]="true">
+  <div class="d-flex align-items-center gap-2 me-auto">
+    <button cButton color="secondary" variant="outline" type="button"
+            [disabled]="verifying() || index() === 0" (click)="previous()">
+      <svg cIcon name="cilChevronLeft" class="me-1"></svg>Previous
+    </button>
+    <button cButton color="secondary" variant="outline" type="button"
+            [disabled]="verifying() || index() >= count() - 1" (click)="next()">
+      Next<svg cIcon name="cilChevronRight" class="ms-1"></svg>
+    </button>
+    @if (loading()) {
+      <c-spinner size="sm"></c-spinner>
+    }
+  </div>
+
+  @if (error()) {
+    <span class="text-danger small">{{ error() }}</span>
+  } @else if (notice()) {
+    <span class="text-info small">{{ notice() }}</span>
+  }
+
+  @if (current(); as item) {
+    <button cButton color="danger" variant="outline" type="button"
+            [disabled]="verifying()" (click)="requestDelete()">
+      <svg cIcon name="cilTrash" class="me-1"></svg>Delete
+    </button>
+    <button cButton color="success" type="button" [disabled]="verifying()" (click)="verify()">
+      @if (verifying() && !item.verifiedAt) {
+        <c-spinner size="sm" class="me-1"></c-spinner>
+      } @else {
+        <svg cIcon name="cilCheckCircle" class="me-1"></svg>
+      }
+      {{ item.verifiedAt ? 'Verified' : 'Verify' }}
+    </button>
+  }
+</app-cover-compare-modal>
+
+<!-- Après la popup de revue dans le DOM : elle s'affiche par-dessus -->
+<app-download-delete-modal [withFiles]="true" (deleted)="onDeleted($event)" />

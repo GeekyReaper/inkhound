@@ -64,3 +64,17 @@ export function formatAdded(value: string | null): string {
 export function canProcess(item: DownloadItem): boolean {
   return item.status === 'Finished' || item.status === 'Syncing';
 }
+
+// « Nom du volume #3 Titre de l'issue » — titre des popups d'un download.
+export function downloadTitle(item: DownloadItem): string {
+  const title = item.volumeTitle ?? item.torrentTitle;
+  const reference = item.issueNumber !== null ? `${title} #${item.issueNumber}` : title;
+  return item.issueTitle ? `${reference} ${item.issueTitle}` : reference;
+}
+
+// Route de la page de l'issue ; null si le download n'est plus rattaché à un album consultable.
+export function downloadIssueLink(item: DownloadItem): unknown[] | null {
+  return item.libraryId && item.volumeId
+    ? ['/library', item.libraryId, 'volume', item.volumeId, 'issue', item.issueId]
+    : null;
+}
